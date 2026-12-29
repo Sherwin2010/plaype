@@ -338,4 +338,477 @@ function gameTick(manual = false) {
       earnedTotal += inc;
       S.tx.unshift({ t: Date.now(), from: 'BANK', to: p.id, fn: 'Bank / Cashier', tn: p.name, a: inc, note: 'Passive income/min', tb: p.bal });
     }
-    p.hunger = Math.max(0, (p.hunger ?? 100) - (S.cfg.hung
+    p.hunger = Math.max(0, (p.hunger ?? 100) - (S.cfg.hungerDrain || 5));
+  });
+  S.stocks.forEach(s => {
+    const delta = Math.round((Math.random() * 20) - 9);
+    s.chg = delta;
+    s.price = Math.max(10, s.price + delta);
+  });
+  if (S.players.length && (manual || Math.random() < 0.45)) {
+    const target = S.players[Math.floor(Math.random() * S.players.length)];
+    const npc = NPCS[Math.floor(Math.random() * NPCS.length)];
+    const amt = 40 + Math.floor(Math.random() * 141);
+    const reasons = ['quick delivery contract', 'bulk supply deal', 'promotional shoutout', 'consulting tip', 'express order bonus'];
+    S.offers.unshift({ k: Date.now(), npc, to: target.id, a: amt, text: `${npc} offers ${coin(amt)} for a ${reasons[Math.floor(Math.random() * reasons.length)]}.` });
+    S.offers = S.offers.slice(0, 12);
+  }
+  tickSec = 60;
+  save();
+  if (manual) toast(`Tick complete! Passive income paid: ${coin(earnedTotal)} • Stocks updated!`);
+  if (me && !stream) render();
+}
+setInterval(() => {
+  tickSec--;
+  if (tickSec <= 0) gameTick(false);
+  const el = $('#tickcd');
+  if (el) el.textContent = tickSec + 's';
+}, 1000);
+
+const draw = () => document.querySelectorAll('[data-q]:empty').forEach(e => {
+  if (window.QRCode) new QRCode(e, { text: e.dataset.q, width: 90, height: 90 });
+  else e.textContent = e.dataset.q;
+});
+const card = p => `<div class="dc" style="${grad(p)}"><div>${(THEMES[p.theme] || THEMES.sky)[0]} debit${p.frozen ? ' (FROZEN)' : ''}<b>${esc(p.name)}</b>${esc(p.card)}<br>Exp ${esc(p.exp)} &nbsp; CVV ${esc(p.cvv)}<br>${esc(p.id)}<br><small>GAME CARD • NO REAL VALUE</small></div><div class="qr" data-q="${p.id}"></div></div>`;
+
+const A = {
+  async login() {
+    const u = val('lu').toLowerCase(), w = val('lp');
+    if (u === 'admin' && w === '2010') me = 'admin';
+    else {
+      const p = S.players.find(p => p.user === u && p.pass === w);
+      if (!p) return say('Wrong username or 4-digit password.');
+      me = p.id;
+    }
+    tab = 'Home'; filter = ''; render();
+  },
+  logout() { me = null; sheet = null; render(); },
+  open(n) { sheet = n; render(); },
+  close() { sheet = null; render(); },
+  go(t) { tab = t; sheet = null; render(); scrollTo(0, 0); },
+  setbtab(t) { btab = t; render(); },
+  tick() { gameTick(true); },
+  chat(i) { peer = i; sheet = 'chat'; render(); },
+  sendmsg() {
+    const text = val('mt'); if (!text) return;
+    S.msgs = [...S.msgs, { k: Date.now(), from: me, to: peer, text }].slice(-200);
+    $('#mt').value = ''; save(); render();
+  },
+  announce() {
+    const text = val('an'); if (!text) return;
+    S.ann = [{ k: Date.now(), text }, ...S.ann].slice(0, 20);
+    sheet = null; save(); render();
+  },
+  delAnn(k) { S.ann = S.ann.filter(a => a.k != k); save(); render(); },
+  postFeed() {
+    const text = val('pf'); if (!text) return;
+    S.posts.unshift({ k: Date.now(), by: who(me), text, t: Date.now() });
+    S.posts = S.posts.slice(0, 30);
+    $('#pf').value = ''; save(); render();
+  },
+  async gift() {
+    const id = val('gw'), a = amount('ga'); if (!id || !a) return say('Pick a player and amount.');
+    S.rew.push({ k: Date.now(), id, a, used: false }); sheet = null; save(); render(); say('Scratch card sent!');
+  },
+  async scratch(k) {
+    const r = S.rew.find(x => x.k == k && x.id === me && !x.used); if (!r) return;
+    if (P(me).frozen) return say('Your account is frozen.');
+    r.used = true; post('BANK', me, r.a, 'Scratch Card Reward'); await success('You won ' + coin(r.a));
+  },
+  async acceptOffer(k) {
+    const o = S.offers.find(x => x.k == k && x.to === me); if (!o) return;
+    S.offers = S.offers.filter(x => x.k != k);
+    post('BANK', me, o.a, `NPC Offer: ${o.npc}`);
+    await success(`Accepted ${o.npc}'s offer! +${coin(o.a)}`);
+  },
+  declineOffer(k) { S.offers = S.offers.filter(x => x.k != k); save(); render(); },
+  async roll() {
+    if (!S.players.length) return say('Add a player in Settings first.');
+    const curIdx = S.turn % S.players.length;
+    const active = me === 'admin' ? S.players[curIdx] : P(me);
+    if (!active) return;
+    if (active.frozen) return say(active.name + ' is frozen and cannot roll.');
+    const d1 = 1 + Math.floor(Math.random() * 6), d2 = 1 + Math.floor(Math.random() * 6), sum = d1 + d2;
+    const tiles = boardTiles();
+    const oldPos = active.pos || 0;
+    const newPos = (oldPos + sum) % tiles.length;
+    active.pos = newPos;
+    const landed = tiles[newPos];
+    lastDice = `${active.name} rolled ${d1}+${d2}=${sum} → ${landed.name}`;
+    if (oldPos + sum >= tiles.length) {
+      post('BANK', active.id, 200, 'Passed START/GO');
+      toast(`${active.name} passed START! +${coin(200)}`);
+    }
+    if (landed.type === 'CHANCE') {
+      const b = 50 + Math.floor(Math.random() * 151);
+      post('BANK', active.id, b, 'Chance Bonus');
+      await success(`${active.name} landed on Chance and won ${coin(b)}!`);
+    } else if (landed.type === 'TAX') {
+      const tx = Math.min(active.bal, 150);
+      if (tx > 0) post(active.id, 'BANK', tx, 'Income Tax');
+      await say(`${active.name} landed on Tax and paid ${coin(tx)} to the Bank.`);
+    } else if (landed.k) {
+      if (landed.owner === 'BANK') {
+        if (await sure(`${active.name} landed on ${landed.name} (${coin(landed.price)}). Buy from Bank?`)) {
+          if (active.bal >= landed.price) {
+            post(active.id, 'BANK', landed.price, 'Bought ' + landed.name);
+            PR(landed.k).owner = active.id;
+            save();
+            await success(`${active.name} bought ${landed.name}!`);
+          } else await say('Not enough Play Coins.');
+        }
+      } else if (landed.owner !== active.id) {
+        const r = Math.min(active.bal, rentOf(PR(landed.k)));
+        if (r > 0) post(active.id, landed.owner, r, 'Rent: ' + landed.name);
+        await say(`${active.name} paid ${coin(r)} rent to ${nm(landed.owner)} for ${landed.name}.`);
+      }
+    }
+    S.turn = (curIdx + 1) % S.players.length;
+    save(); render();
+  },
+  async buy(k) {
+    const x = PR(k); if (!x || x.owner !== 'BANK') return;
+    if (me === 'admin') return say('Log in as a player to buy properties.');
+    if (await send(me, 'BANK', x.price, 'Bought ' + x.name, true)) { x.owner = me; save(); render(); }
+  },
+  async rent(k) {
+    const x = PR(k); if (!x || x.owner === 'BANK' || x.owner === me) return;
+    await send(me, x.owner, rentOf(x), 'Rent: ' + x.name, true);
+  },
+  async build(k) {
+    const x = PR(k); if (!x || x.owner !== me || x.hotel) return;
+    if (await send(me, 'BANK', half(x.price), 'Hotel in ' + x.name, true)) { x.hotel = true; save(); render(); }
+  },
+  async sell(k) {
+    const x = PR(k); if (!x || x.owner !== me) return;
+    const a = half(x.price) + (x.hotel ? half(half(x.price)) : 0);
+    if (await sure(`Sell ${x.name} to Bank for ${coin(a)}?`)) {
+      post('BANK', me, a, 'Sold ' + x.name); x.owner = 'BANK'; x.hotel = false; save(); render();
+    }
+  },
+  async reclaim(k) { const x = PR(k); if (x && await sure('Reclaim to Bank?')) { x.owner = 'BANK'; x.hotel = false; save(); render(); } },
+  async delProp(k) { if (await sure('Delete property?')) { S.props = S.props.filter(x => x.k != k); save(); render(); } },
+  addProp() {
+    const name = val('bn'), price = amount('bp'), rent = amount('br'), inc = amount('bi') || Math.round(rent / 2);
+    if (!name || !price || !rent) return say('Enter name, price, and rent.');
+    S.props.push({ k: Date.now(), name, type: val('bt'), price, rent, inc, owner: 'BANK', hotel: false });
+    save(); render();
+  },
+  async reqExport(k) {
+    const x = PR(k); if (!x || x.owner === 'BANK' || x.owner === me) return;
+    const amt = Math.max(50, Math.round(x.inc * 1.5));
+    S.exports.unshift({ k: Date.now(), fk: x.k, fname: x.name, from: me, to: x.owner, amt });
+    save(); toast('Import/Export request sent to ' + nm(x.owner)); render();
+  },
+  async accExport(k) {
+    const ex = S.exports.find(e => e.k == k && e.to === me); if (!ex) return;
+    if (check(ex.from, ex.to, ex.amt)) return say('Sender does not have enough coins.');
+    post(ex.from, ex.to, ex.amt, `Factory Trade: ${ex.fname}`);
+    S.exports = S.exports.filter(e => e.k != k);
+    save(); await success(`Factory trade approved! +${coin(ex.amt)}`);
+  },
+  decExport(k) { S.exports = S.exports.filter(e => e.k != k); save(); render(); },
+  startAuction(k) {
+    const x = PR(k); if (!x) return;
+    if (S.auctions.some(a => a.pk == k)) return say('Already in auction.');
+    S.auctions.unshift({ k: Date.now(), pk: x.k, name: x.name, seller: x.owner, bid: half(x.price), bidder: null });
+    btab = 'Auctions'; save(); toast('Auction started for ' + x.name); render();
+  },
+  bidAuction(k) {
+    const a = S.auctions.find(x => x.k == k); if (!a || me === 'admin') return;
+    const next = a.bid + 50;
+    if (P(me).bal < next) return say('Not enough coins to bid ' + coin(next));
+    a.bid = next; a.bidder = me; save(); render();
+  },
+  async closeAuction(k) {
+    const a = S.auctions.find(x => x.k == k); if (!a) return;
+    const x = PR(a.pk);
+    if (a.bidder && x) {
+      if (check(a.bidder, a.seller, a.bid)) return say('Winner lacks funds.');
+      post(a.bidder, a.seller, a.bid, 'Auction Won: ' + a.name);
+      x.owner = a.bidder; x.hotel = false;
+      await success(`${nm(a.bidder)} won ${a.name} for ${coin(a.bid)}!`);
+    }
+    S.auctions = S.auctions.filter(z => z.k != k);
+    save(); render();
+  },
+  async buyFood(fk) {
+    if (me === 'admin') return say('Log in as a player to buy food.');
+    const f = FOODS.find(x => x.k === fk), p = P(me); if (!f || !p) return;
+    if (p.bal < f.price) return say('Not enough Play Coins for ' + f.name);
+    post(me, 'BANK', f.price, 'Food: ' + f.name);
+    p.hunger = Math.min(100, (p.hunger ?? 100) + f.fill);
+    save(); await success(`Yum! Ate ${f.name}. Hunger is now ${p.hunger}%.`);
+  },
+  async buyStock(sym) {
+    if (me === 'admin') return say('Log in as a player to trade stocks.');
+    const s = S.stocks.find(x => x.sym === sym), p = P(me); if (!s || !p) return;
+    if (p.bal < s.price) return say('Not enough Play Coins.');
+    const qty = p.holdings[sym] || 0;
+    const totalCost = (p.avgCost[sym] || 0) * qty + s.price;
+    p.holdings[sym] = qty + 1;
+    p.avgCost[sym] = totalCost / (qty + 1);
+    post(me, 'BANK', s.price, 'Bought 1 ' + sym);
+    toast(`Bought 1 ${sym} at ${coin(s.price)}`); render();
+  },
+  async sellStock(sym) {
+    if (me === 'admin') return say('Log in as a player to trade stocks.');
+    const s = S.stocks.find(x => x.sym === sym), p = P(me); if (!s || !p || !(p.holdings[sym] > 0)) return;
+    p.holdings[sym] -= 1;
+    post('BANK', me, s.price, 'Sold 1 ' + sym);
+    toast(`Sold 1 ${sym} for ${coin(s.price)}`); render();
+  },
+  async change() {
+    const p = P(me), u = val('nu').toLowerCase(), w = val('nw');
+    if (val('ow') !== p.pass) return say('Current password is wrong.');
+    if (u === 'admin' || !/^[a-z0-9._-]{3,20}$/.test(u) || S.players.some(q => q.id !== me && q.user === u)) return say('Choose another username (3-20 chars).');
+    if (w && !/^\d{4}$/.test(w)) return say('New password must be exactly 4 digits.');
+    p.user = u; if (w) p.pass = w; save(); render(); say('Saved!');
+  },
+  async register() {
+    const name = val('rgn'), h = val('rgh').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, ''), code = val('rgp');
+    if (!name || !h || !/^\d{4}$/.test(code)) return say('Enter name, handle, and 4-digit GAME PIN.');
+    if (h === 'admin' || S.players.some(p => p.handle === h + '@playupi' || p.user === h)) return say('Handle taken.');
+    S.apply.push({ k: Date.now(), name, h, pin: code, city: val('rgc'), theme: val('rgt'), type: val('rgy') });
+    sheet = null; save(); render(); say('Sent for admin approval!');
+  },
+  async approve(k) {
+    const a = S.apply.find(x => x.k == k), b = Number(val('dep' + k));
+    if (!Number.isInteger(b) || b < 0) return say('Enter whole opening deposit.');
+    const id = 'PLAY_USER_' + String(S.seq++).padStart(2, '0');
+    S.players.push({ id, name: a.name, handle: a.h + '@playupi', pin: a.pin, city: a.city, theme: a.theme, type: a.type, bal: 0, start: b, hunger: 100, pos: 0, holdings: {}, avgCost: {} });
+    S.apply = S.apply.filter(x => x !== a); fill(); if (b) post('BANK', id, b, 'Opening deposit');
+    save(); render(); A.kit(id, true);
+  },
+  reject(k) { S.apply = S.apply.filter(x => x.k != k); save(); render(); },
+  pay: () => send(val('from'), val('to'), amount('a'), val('note')),
+  cash: sgn => { const id = val('who'); if (!id) return say('Add a player first.'); send(sgn > 0 ? 'BANK' : id, sgn > 0 ? id : 'BANK', amount('ca'), val('reason'), false); },
+  tag(t) { $('#reason').value = t; },
+  async split() {
+    const ids = [...document.querySelectorAll('.sp:checked')].map(x => x.value), total = amount('bill'), to = val('splitTo');
+    const payers = ids.filter(i => i !== to); if (!total || !payers.length || total < ids.length) return say('Enter bill and select players.');
+    const share = i => Math.floor(total / ids.length) + (ids.indexOf(i) < total % ids.length ? 1 : 0);
+    for (const i of payers) { const e = check(i, to, share(i)); if (e) return say(e); }
+    for (const i of payers) if (!await pin(i)) return;
+    payers.forEach(i => post(i, to, share(i), 'Split bill'));
+    await success(`Bill of ${coin(total)} split ${ids.length} ways`);
+  },
+  async ask() {
+    const to = val('rq'), from = val('rp'), a = amount('ra'); if (!to || !from || to === from || !a) return say('Pick two players and amount.');
+    S.req.push({ k: Date.now(), from, to, a, note: val('rn') }); save(); sheet = null; render();
+    say(`Request sent: ${nm(to)} asks ${nm(from)} for ${coin(a)}`);
+  },
+  async accept(k) { const r = S.req.find(x => x.k == k); if (r) await send(r.from, r.to, r.a, r.note || 'Request', true, r.k); },
+  decline(k) { S.req = S.req.filter(x => x.k != k); save(); render(); },
+  async savePlayer() {
+    const id = val('eid'), name = val('pn'), h = val('ph').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, ''), b = Number(val('pb') || 0), code = val('pp');
+    if (!name || !h || !Number.isInteger(b) || b < 0 || !/^\d{4}$/.test(code)) return say('Enter name, handle, balance, and 4-digit PIN.');
+    const d = { name, handle: h + '@playupi', pin: code, theme: val('pt'), type: val('ty'), city: val('city') };
+    if (id) {
+      const p = P(id), diff = b - p.bal;
+      Object.assign(p, d); fill();
+      if (diff) post(diff > 0 ? 'BANK' : id, diff > 0 ? id : 'BANK', Math.abs(diff), 'Cashier correction');
+      save(); render();
+    } else {
+      const n = 'PLAY_USER_' + String(S.seq++).padStart(2, '0');
+      S.players.push({ id: n, ...d, bal: 0, start: b, hunger: 100, pos: 0, holdings: {}, avgCost: {} });
+      fill(); if (b) post('BANK', n, b, 'Opening deposit');
+      save(); render(); buzz(); await A.kit(n, true);
+    }
+  },
+  saveCfg() {
+    S.cfg.title = val('ctitle') || S.cfg.title;
+    S.cfg.cur = val('ccur') || '🪙';
+    S.cfg.incMult = Math.max(0.5, Number(val('cmult')) || 1);
+    S.cfg.hungerDrain = Math.max(1, Number(val('cdrain')) || 5);
+    fill(); save(); render(); toast('Customisation saved!');
+  },
+  async kit(id, isNew) {
+    const p = P(id), priv = me === 'admin';
+    const row = (k, v) => `<div class="row"><span class="mut">${k}</span><b class="amt">${esc(v)}</b></div>`;
+    const done = modal((isNew ? '<h2>Account Opened!</h2>' : '<h2>Welcome Kit</h2>') + card(p) +
+      row('Name', p.name) + row('A/C', p.acc) + row('IFSC', p.ifsc) + row('UPI', p.handle) +
+      row('Username', priv ? 'Hidden (private)' : p.user) +
+      row('4-Digit Password', priv ? 'Hidden (private)' : p.pass) +
+      row('Balance', coin(p.bal)) + '<p class="stamp">PRETEND ACCOUNT • GAMES ONLY</p>', ['Done']);
+    draw(); await done;
+  },
+  edit(id) {
+    const p = P(id); $('#eid').value = id; $('#pn').value = p.name; $('#ph').value = p.handle; $('#pb').value = p.bal;
+    $('#pp').value = p.pin; $('#pt').value = p.theme; $('#ty').value = p.type; $('#city').value = p.city || ''; $('#pn').focus();
+  },
+  async freeze(id) { const p = P(id); if (await sure((p.frozen ? 'Unfreeze ' : 'Freeze ') + p.name + '?')) { p.frozen = !p.frozen; save(); render(); } },
+  async del(id) { if (await sure(`Delete ${nm(id)}?`)) { S.players = S.players.filter(p => p.id !== id); S.req = S.req.filter(r => r.from !== id && r.to !== id); fill(); save(); render(); } },
+  async reset() {
+    if (!await sure('Reset game? Balances restore to starting amounts.')) return;
+    S.tx = []; S.req = []; S.rew = []; S.msgs = []; S.ann = []; S.exports = []; S.auctions = []; S.offers = [];
+    S.props.forEach(x => { x.owner = 'BANK'; x.hotel = false; });
+    S.players.forEach(p => { p.bal = p.start; p.pos = 0; p.hunger = 100; p.holdings = {}; p.avgCost = {}; });
+    S.cfg.vault = 50000; save(); render();
+  },
+  export() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'play-bank-backup.json'; a.click(); },
+  import() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json';
+    i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (!d || !Array.isArray(d.players)) throw 0; if (await sure('Replace current game with backup?')) { S = d; fill(); save(); render(); } } catch (e) { say('Invalid JSON backup.'); } };
+    i.click();
+  },
+  print: () => window.print(),
+  async scan() {
+    const v = $('video');
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+    catch (e) { return say('Camera unavailable. Pick player below.'); }
+    if (!window.jsQR) { stop(); return say('jsQR did not load.'); }
+    v.srcObject = stream; v.style.display = 'block'; await v.play();
+    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+    (function loop() {
+      if (!stream) return;
+      if (v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0); const q = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height); if (q && found(q.data)) return; }
+      requestAnimationFrame(loop);
+    })();
+  },
+  async nfcRead() {
+    if (!window.NDEFReader) return say('NFC requires Chrome on Android over https.');
+    try { const r = new NDEFReader(); await r.scan(); r.onreading = e => { for (const m of e.message.records) if (m.recordType === 'text') found(new TextDecoder().decode(m.data)); }; say('Tap NFC tag now.'); } catch (e) { say('NFC failed.'); }
+  },
+  async nfcWrite() {
+    const id = val('to'); if (!window.NDEFReader || id === 'BANK') return say('Pick a player and use Chrome on NFC Android.');
+    try { await new NDEFReader().write(id); say('Tag written!'); } catch (e) { say('Write failed.'); }
+  }
+};
+function found(id) { if (!P(id)) return false; stop(); $('#to').value = id; buzz(); say('Paying ' + nm(id)); return true; }
+function stop() { stream?.getTracks().forEach(t => t.stop()); stream = null; const v = $('video'); if (v) v.style.display = 'none'; }
+
+function renderBoardView() {
+  const tiles = boardTiles();
+  const colors = ['#ff6b6b', '#4ecdc4', '#ffe66d', '#a29bfe', '#fd79a8', '#55efc4'];
+  const boardHtml = `<div class="board">${tiles.map((t, i) => {
+    const [r, c] = GRID_POS[i];
+    const toks = S.players.filter(p => (p.pos || 0) === i).map(p => `<span class="tok" title="${esc(p.name)}" style="background:${colors[S.players.indexOf(p) % colors.length]}"></span>`).join('');
+    return `<div class="tile ${t.owner && t.owner !== 'BANK' ? 'owned' : ''} ${['START','CHANCE','TAX','PARK'].includes(t.type) ? 'sp' : ''}" style="grid-row:${r};grid-column:${c}">
+      <div class="em">${KINDS[t.type] || t.em || '✨'}</div>
+      <div class="nm">${esc(t.name)}</div>
+      <div class="mut" style="font-size:9px">${t.price ? coin(t.price) : t.type}</div>
+      <div class="toks">${toks}</div>
+    </div>`;
+  }).join('')}<div class="vault"><h3>🏦 BANK VAULT</h3><div class="big">${coin(S.cfg.vault)}</div><div style="font-size:11px;opacity:.9">${esc(lastDice)}</div><div style="margin-top:8px;width:90%">${btn('🎲 Roll Dice', 'roll')}</div></div></div>`;
+
+  const subNav = `<div class="subtabs">${['Board','Properties','Factories','Auctions','Food'].map(t => `<button class="pill ${btab === t ? 'on' : ''}" data-act="setbtab" data-arg="${t}">${t === 'Board' ? '🎲 ' : t === 'Properties' ? '🏙️ ' : t === 'Factories' ? '🏭 ' : t === 'Auctions' ? '🔨 ' : '🍔 '}${t}</button>`).join('')}</div>`;
+  const tickBar = `<div class="box row" style="padding:8px 12px"><span class="mut">Next income tick in <b id="tickcd">${tickSec}s</b></span>${btn('Collect / Tick', 'tick', '', 'sm alt')}</div>`;
+
+  let body = '';
+  if (btab === 'Board') body = boardHtml + tickBar;
+  else if (btab === 'Properties') {
+    body = S.props.filter(x => x.type !== 'Factory').map(x => `<div class="box"><div class="pay"><i class="av">${KINDS[x.type] || '🏙️'}</i><div style="flex:1"><b>${esc(x.name)}${x.hotel ? ' 🏨' : ''}</b><div class="mut">Owner: ${esc(nm(x.owner))} • +${coin(x.inc)}/m</div></div><div class="amt">${coin(x.price)}<div class="mut">Rent ${coin(rentOf(x))}</div></div></div><div class="row">${me === 'admin' ? (x.owner !== 'BANK' ? btn('Reclaim', 'reclaim', x.k, 'alt sm') : '') + btn('Auction', 'startAuction', x.k, 'alt sm') + btn('Del', 'delProp', x.k, 'alt sm') : (x.owner === me ? (x.type === 'Town' && !x.hotel ? btn('Hotel ' + coin(half(x.price)), 'build', x.k, 'sm') : '') + btn('Auction', 'startAuction', x.k, 'alt sm') + btn('Sell', 'sell', x.k, 'alt sm') : (x.owner === 'BANK' ? btn('Buy', 'buy', x.k, 'sm') : btn('Pay Rent', 'rent', x.k, 'alt sm')))}</div></div>`).join('');
+  } else if (btab === 'Factories') {
+    const myReqs = S.exports.filter(e => e.to === me || e.from === me || me === 'admin');
+    body = `<h2>🏭 Factories (Import / Export)</h2>` +
+      S.props.filter(x => x.type === 'Factory').map(x => `<div class="box"><div class="pay"><i class="av">🏭</i><div style="flex:1"><b>${esc(x.name)}</b><div class="mut">Owner: ${esc(nm(x.owner))} • +${coin(x.inc)}/m</div></div><div class="amt">${coin(x.price)}</div></div><div class="row">${me === 'admin' ? btn('Auction', 'startAuction', x.k, 'alt sm') : (x.owner === 'BANK' ? btn('Buy Factory', 'buy', x.k, 'sm') : x.owner === me ? btn('Sell', 'sell', x.k, 'alt sm') : btn('Import/Export Req', 'reqExport', x.k, 'alt sm'))}</div></div>`).join('') +
+      (myReqs.length ? `<h2>Trade Requests</h2>` + myReqs.map(e => `<div class="box"><b>${esc(nm(e.from))}</b> requests trade with <b>${esc(e.fname)}</b> (${coin(e.amt)})<div class="row">${e.to === me ? btn('Accept', 'accExport', e.k, 'sm') + btn('Decline', 'decExport', e.k, 'alt sm') : `<span class="mut">Waiting for ${esc(nm(e.to))}</span>`}</div></div>`).join('') : '');
+  } else if (btab === 'Auctions') {
+    body = `<h2>🔨 Auction Place</h2>` + (S.auctions.map(a => `<div class="box"><b>${esc(a.name)}</b><div class="mut">Seller: ${esc(nm(a.seller))} • High bid: <b>${coin(a.bid)}</b> (${a.bidder ? esc(nm(a.bidder)) : 'No bids'})</div><div class="row">${me !== 'admin' ? btn('Bid +50', 'bidAuction', a.k, 'sm') : ''}${(me === 'admin' || me === a.seller) ? btn('Award Winner', 'closeAuction', a.k, 'alt sm') : ''}</div></div>`).join('') || '<div class="box mut">No active auctions. Tap "Auction" on any property or factory!</div>');
+  } else if (btab === 'Food') {
+    const p = P(me);
+    body = `<h2>🍔 Food Market</h2>` + (p ? `<div class="box"><b>Your Hunger: ${p.hunger}%</b><div class="bar"><div style="width:${p.hunger}%"></div></div></div>` : '') +
+      FOODS.map(f => `<div class="box pay"><i class="av">${f.em}</i><div style="flex:1"><b>${esc(f.name)}</b><div class="mut">Restores +${f.fill}% hunger</div></div><div class="amt">${coin(f.price)}</div>${btn('Eat', 'buyFood', f.k, 'sm')}</div>`).join('');
+  }
+  return subNav + body;
+}
+
+const V = {
+  Home: () => `<h2>Leaderboard</h2>${[...S.players].sort((a, b) => b.bal - a.bal).map((p, i) => `<div class="box pay"><span class="dot" style="${grad(p)}"></span><div style="flex:1"><b>${i + 1}. ${esc(p.name)}</b><div class="mut">${esc(p.handle)} • +${coin(incomeOf(p.id))}/m<br>A/C ${esc(p.acc)} • 🍽️ ${p.hunger ?? 100}%${p.frozen ? ' • <b>Frozen</b>' : ''}</div></div><span class="amt">${coin(p.bal)}</span></div>`).join('') || '<div class="box">No players yet. Add friends in Settings.</div>'}
+    <h2>Ask for money</h2><div class="box"><label>Who is asking<select id="rq">${opts('', false)}</select></label><label>Who should pay<select id="rp">${opts(S.players[1]?.id, false)}</select></label><input id="ra" type="number" placeholder="Amount"><input id="rn" placeholder="What for?">${btn('Send request', 'ask')}</div>
+    ${S.req.map(r => `<div class="box"><b>${esc(nm(r.to))}</b> asks <b>${esc(nm(r.from))}</b> for ${coin(r.a)} <span class="mut">${esc(r.note)}</span><div class="row">${btn('Pay', 'accept', r.k)}${btn('Decline', 'decline', r.k, 'alt')}</div></div>`).join('')}`,
+  Business: renderBoardView,
+  Trade: () => `<h2>📈 Investment & Trading Centre</h2><div class="box row" style="padding:8px 12px"><span class="mut">Market updates every tick (<b id="tickcd">${tickSec}s</b>)</span>${btn('Refresh Prices', 'tick', '', 'sm alt')}</div>
+    ${S.stocks.map(s => {
+      const p = P(me), qty = p?.holdings?.[s.sym] || 0, avg = p?.avgCost?.[s.sym] || 0, pnl = Math.round((s.price - avg) * qty);
+      return `<div class="box"><div class="pay"><i class="av">📊</i><div style="flex:1"><b>${s.sym}</b> • ${esc(s.name)}<div class="mut">Held: ${qty}${qty ? ` • P&L: <span class="${pnl >= 0 ? 'up' : 'dn'}">${pnl >= 0 ? '+' : ''}${coin(pnl)}</span>` : ''}</div></div><div class="amt">${coin(s.price)}<div class="${s.chg >= 0 ? 'up' : 'dn'}" style="font-size:11px">${s.chg >= 0 ? '▲' : '▼'} ${Math.abs(s.chg)}</div></div></div>${me !== 'admin' ? `<div class="row">${btn('Buy 1', 'buyStock', s.sym, 'sm')}${qty ? btn('Sell 1', 'sellStock', s.sym, 'alt sm') : ''}</div>` : ''}</div>`;
+    }).join('')}`,
+  Social: () => `<h2>🌐 Social Hub & Trending</h2>
+    <div class="box"><b>Trending Properties</b><div class="mut">${S.props.slice(0, 4).map(x => `${KINDS[x.type]} ${esc(x.name)} (${coin(x.price)})`).join(' • ')}</div></div>
+    ${me !== 'admin' && S.offers.filter(o => o.to === me).length ? `<h2>💼 NPC Offers for You</h2>` + S.offers.filter(o => o.to === me).map(o => `<div class="box"><b>${esc(o.npc)}</b><p class="mut" style="margin:4px 0">${esc(o.text)}</p><div class="row">${btn('Accept ' + coin(o.a), 'acceptOffer', o.k, 'sm')}${btn('Decline', 'declineOffer', o.k, 'alt sm')}</div></div>`).join('') : ''}
+    <div class="box"><input id="pf" maxlength="160" placeholder="Share an update with everyone...">${btn('Post to Feed', 'postFeed')}</div>
+    ${S.posts.map(p => `<div class="box"><b>${esc(p.by)}</b> <span class="mut">${new Date(p.t).toLocaleTimeString('en-IN')}</span><p style="margin:4px 0">${esc(p.text)}</p></div>`).join('')}
+    <h2>Private Messages</h2><div class="grid">${(me === 'admin' ? S.players.map(p => p.id) : ['admin', ...S.players.filter(q => q.id !== me).map(q => q.id)]).map(i => btn(av(i) + esc(who(i)), 'chat', i)).join('')}</div>`,
+  'Scan/Pay': () => `<h2>📷 Scan and Pay</h2><div class="box"><video playsinline muted></video>${btn('Scan QR to pay', 'scan')}
+    <label>From<select id="from">${opts(me === 'admin' ? S.players[0]?.id : me)}</select></label><label>To<select id="to">${opts()}</select></label><input id="a" type="number" placeholder="Amount"><input id="note" placeholder="Note">${btn('Pay now', 'pay')}</div>
+    <div class="box"><b>NFC Stickers</b><p class="mut">Android Chrome over https only.</p><div class="row">${btn('Read tag', 'nfcRead', '', 'alt')}${btn('Write "To" ID', 'nfcWrite', '', 'alt')}</div></div>`,
+  Cards: () => `<h2>💳 Game Debit Cards</h2>${btn('Print cards', 'print')}${S.players.map(p => card(p) + btn('Welcome kit', 'kit', p.id, 'alt')).join('')}`,
+  Passbook: () => `<h2>🧾 Passbook</h2><select id="filt"><option value="">All players</option>${[...new Set(S.tx.flatMap(t => [t.fn, t.tn]))].filter(n => n !== 'Bank / Cashier').map(n => `<option ${n === filter ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    ${S.tx.filter(t => (seen(t.from) || seen(t.to)) && (!filter || t.fn === filter || t.tn === filter)).slice(0, 60).map(t => `<div class="box"><div class="row"><b>${esc(t.fn)} → ${esc(t.tn)}</b><span class="amt">${coin(t.a)}</span></div><div class="mut">${new Date(t.t).toLocaleString('en-IN')} • ${esc(t.note)}</div></div>`).join('') || '<div class="box">No transactions yet.</div>'}
+    ${me === 'admin' ? btn('Reset game', 'reset', '', 'alt') : ''}`,
+  Cashier: () => `<h2>🧮 Cash Register</h2><div class="box"><select id="who">${opts('', false)}</select><input id="ca" type="number" placeholder="Amount"><input id="reason" list="tags" placeholder="Reason"><datalist id="tags">${['Rent','Snacks','Passed Go','Tax','Salary'].map(t => `<option>${t}</option>`).join('')}</datalist><div class="row">${['Rent','Snacks','Passed Go','Tax','Salary'].map(t => btn(t, 'tag', t, 'alt sm')).join('')}</div><div class="row">${btn('+ Add', 'cash', 1)}${btn('- Deduct', 'cash', -1, 'alt')}</div></div>
+    <h2>Split a Bill</h2><div class="box"><input id="bill" type="number" placeholder="Total bill">${S.players.map(p => `<label class="pay"><input type="checkbox" class="sp" value="${p.id}" style="width:auto">${esc(p.name)}</label>`).join('')}<label>Pay to<select id="splitTo">${opts()}</select></label>${btn('Split equally', 'split')}</div>`,
+  Settings: () => `<h2>⚙️ Admin Customisation</h2><div class="box"><input id="ctitle" value="${esc(S.cfg.title)}" placeholder="Game title"><input id="ccur" value="${esc(S.cfg.cur)}" placeholder="Currency symbol"><input id="cmult" type="number" step="0.5" value="${S.cfg.incMult}" placeholder="Passive income multiplier"><input id="cdrain" type="number" value="${S.cfg.hungerDrain}" placeholder="Hunger drain per minute">${btn('Save customisation', 'saveCfg')}</div>
+    <h2>Waiting for Approval</h2>${S.apply.map(a => `<div class="box"><b>${esc(a.name)}</b> <span class="mut">${esc(a.h)}@playupi</span><input id="dep${a.k}" type="number" value="1500"><div class="row">${btn('Approve', 'approve', a.k)}${btn('Reject', 'reject', a.k, 'alt')}</div></div>`).join('') || '<div class="box mut">No requests.</div>'}
+    <h2>Open / Edit Bank Account</h2><div class="box"><input type="hidden" id="eid"><input id="pn" placeholder="Full name or nickname"><input id="city" placeholder="Game town"><select id="ty">${TYPES.map(t => `<option>${t}</option>`).join('')}</select><input id="ph" placeholder="Handle (e.g. alex@playupi)"><input id="pb" type="number" placeholder="Opening deposit" value="1500"><input id="pp" inputmode="numeric" maxlength="4" placeholder="4-digit GAME PIN"><select id="pt">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t[0]}</option>`).join('')}</select>${btn('Open or update account', 'savePlayer')}</div>
+    ${S.players.map(p => `<div class="box row"><div><b>${esc(p.name)}</b><div class="mut">User/Pass: Hidden (private)</div></div>${btn('Edit', 'edit', p.id, 'alt sm')}${btn(p.frozen ? 'Unfreeze' : 'Freeze', 'freeze', p.id, 'alt sm')}${btn('Del', 'del', p.id, 'alt sm')}</div>`).join('')}
+    <h2>Add Custom Property / Factory</h2><div class="box"><input id="bn" placeholder="Name"><select id="bt">${Object.keys(KINDS).map(t => `<option>${t}</option>`).join('')}</select><input id="bp" type="number" placeholder="Price"><input id="br" type="number" placeholder="Rent"><input id="bi" type="number" placeholder="Income per minute">${btn('Add to Bank', 'addProp')}</div>
+    <h2>Backup & Reset</h2><div class="row">${btn('Export JSON', 'export', '', 'alt')}${btn('Import JSON', 'import', '', 'alt')}</div>${btn('Reset game', 'reset', '', 'alt')}`
+};
+
+const mine = {
+  Home: () => {
+    const p = P(me);
+    return `<div class="hero">Hello, ${esc(p.name)}<b>${coin(p.bal)}</b>+${coin(incomeOf(p.id))}/min • 🍽️ ${p.hunger ?? 100}%</div>
+      <div class="grid">${tileBtn('🎲','Board','go','Business')}${tileBtn('📈','Trade','go','Trade')}${tileBtn('🌐','Social','go','Social')}${tileBtn('📷','Pay','go','Scan/Pay')}${tileBtn('🙋','Request','open','request')}${tileBtn('🎁','Rewards','open','rewards')}${tileBtn('💳','Cards','go','Cards')}${tileBtn('🚪','Log out','logout','')}</div>` +
+      S.ann.slice(0, 3).map(a => `<div class="box">📢 ${esc(a.text)}</div>`).join('') +
+      S.req.filter(r => r.from === me || r.to === me).map(r => `<div class="box"><b>${esc(nm(r.to))}</b> asks <b>${esc(nm(r.from))}</b> for ${coin(r.a)}<div class="row">${r.from === me ? btn('Pay', 'accept', r.k, 'sm') : ''}${btn('Decline', 'decline', r.k, 'alt sm')}</div></div>`).join('');
+  },
+  Business: renderBoardView,
+  Trade: V.Trade,
+  Social: V.Social,
+  'Scan/Pay': () => V['Scan/Pay']().replace(/<label>From<select.*?<\/label>/s, `<input type="hidden" id="from" value="${me}">`),
+  Cards: () => {
+    const p = P(me);
+    return `<h2>My Debit Card</h2>${card(p)}${btn('Welcome kit', 'kit', me, 'alt')}
+      <h2>My Login (Private)</h2><div class="box"><input id="nu" value="${esc(p.user)}" autocapitalize="none" placeholder="Username"><input id="ow" type="password" inputmode="numeric" maxlength="4" placeholder="Current 4-digit password"><input id="nw" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit password (optional)">${btn('Save changes', 'change')}</div>`;
+  },
+  Passbook: V.Passbook
+};
+
+const sheets = {
+  register: () => `<h2>Open an Account</h2><input id="rgn" placeholder="Name or nickname"><input id="rgc" placeholder="Game town"><input id="rgh" placeholder="Handle (e.g. alex@playupi)"><select id="rgt">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t[0]}</option>`).join('')}</select><select id="rgy">${TYPES.map(t => `<option>${t}</option>`).join('')}</select><input id="rgp" inputmode="numeric" maxlength="4" placeholder="4-digit GAME PIN">${btn('Send for approval', 'register')}`,
+  request: () => `<h2>Request Money</h2><input type="hidden" id="rq" value="${me}"><select id="rp">${S.players.filter(q => q.id !== me).map(q => `<option value="${q.id}">${esc(q.name)}</option>`).join('')}</select><input id="ra" type="number" placeholder="Amount"><input id="rn" placeholder="What for?">${btn('Send request', 'ask')}`,
+  rewards: () => `<h2>🎁 Scratch Cards</h2><p class="mut">Pay 100+ to earn one (up to 3/day).</p><div class="grid">${S.rew.filter(r => r.id === me && !r.used).map(r => tileBtn('🎁', 'Scratch', 'scratch', r.k)).join('') || '<span class="mut">None yet</span>'}</div>`,
+  gift: () => `<h2>Send Reward</h2><select id="gw">${opts('', false)}</select><input id="ga" type="number" placeholder="Coins">${btn('Send scratch card', 'gift')}`,
+  announce: () => `<h2>Announce</h2><input id="an" placeholder="Message to everyone">${btn('Send', 'announce')}`,
+  people: () => `<h2>Messages</h2><div class="grid">${(me === 'admin' ? S.players.map(p => p.id) : ['admin', ...S.players.filter(q => q.id !== me).map(q => q.id)]).map(i => btn(av(i) + esc(who(i)), 'chat', i)).join('')}</div>`,
+  chat: () => `<h2>${esc(who(peer))}</h2><div class="msgs">${S.msgs.filter(m => (m.from === me && m.to === peer) || (m.from === peer && m.to === me)).map(m => `<div class="msg ${m.from === me ? 'me' : ''}">${esc(m.text)}</div>`).join('') || '<p class="mut">Say hello!</p>'}</div><input id="mt" placeholder="Message">${btn('Send', 'sendmsg')}`
+};
+
+function render() {
+  stop();
+  if (me !== 'admin' && !P(me)) me = null;
+  $('#out').style.display = me ? 'inline-block' : 'none';
+  const views = me === 'admin' ? V : mine;
+  if (!me) {
+    $('#app').innerHTML = `<h2>Log in</h2><div class="box"><input id="lu" placeholder="Username" autocapitalize="none"><input id="lp" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit Password">${btn('Log in', 'login')}</div>${btn('New here? Register', 'open', 'register', 'alt')}<p class="mut" style="text-align:center">${online ? 'Online: synced with Firebase' : 'Local mode (localStorage fallback)'}</p>`;
+    $('#nav').style.display = 'none';
+  } else {
+    const adminHero = me === 'admin' && tab === 'Home' ? `<div class="hero">Admin<b>Banker Vault</b>${coin(S.cfg.vault)} reserves</div><div class="grid">${tileBtn('🎲','Board','go','Business')}${tileBtn('📈','Trade','go','Trade')}${tileBtn('🌐','Social','go','Social')}${tileBtn('📷','Pay','go','Scan/Pay')}${tileBtn('💳','Cards','go','Cards')}${tileBtn('🧾','Passbook','go','Passbook')}${tileBtn('🧮','Cashier','go','Cashier')}${tileBtn('⚙️','Settings','go','Settings')}${tileBtn('📢','Announce','open','announce')}${tileBtn('🎁','Reward','open','gift')}${tileBtn('💬','Messages','open','people')}${tileBtn('🚪','Log out','logout','')}</div>` + S.ann.slice(0, 3).map(a => `<div class="box">📢 ${esc(a.text)}${btn('Remove', 'delAnn', a.k, 'alt sm')}</div>`).join('') : '';
+    $('#app').innerHTML = adminHero + (views[tab] || views.Home)();
+    $('#nav').style.display = 'flex';
+    $('#nav').innerHTML = Object.keys(views).map(k => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${NAV_LABELS[k] || k}</button>`).join('');
+  }
+  const open = sheet && (me || sheet === 'register');
+  $('#sheet').style.display = open ? 'flex' : 'none';
+  $('#sbox').innerHTML = open ? sheets[sheet]() + btn('Close', 'close', '', 'alt') : '';
+  const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight;
+  draw();
+  const f = $('#filt'); if (f) f.onchange = () => { filter = f.value; render(); };
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); scrollTo(0, 0); }
+  else if (b.dataset.act && !busy && typeof A[b.dataset.act] === 'function') {
+    busy = true;
+    try { await A[b.dataset.act](b.dataset.arg); } finally { busy = false; }
+  }
+});
+
+fill(); save(); render(); connectFirebase();
+</script>
+</body>
+</html>
