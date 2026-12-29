@@ -68,6 +68,13 @@ nav{overflow-x:auto}nav button{flex:1 0 68px}.sub{display:flex;gap:6px;overflow-
 .die{display:inline-block;font-size:30px;line-height:1.1;animation:spin .6s}@keyframes spin{from{transform:rotate3d(1,1,0,360deg)}}
 .mk svg{width:100%;height:90px;background:#0b1020;border-radius:10px}.up{color:#17a35a}.dn{color:#e0533d}
 @media(prefers-reduced-motion:reduce){.die{animation:none}}
+.quiet .die,.quiet #sheet>div{animation:none}
+.dc.plat{background:linear-gradient(135deg,#f4f6f8,#aab3bd 45%,#e9edf1 70%,#8e98a3)!important;color:#171b24}
+.dc.black{background:linear-gradient(135deg,#2b2b30,#050506 60%,#1c1c20)!important;color:#f0cf73;border:1px solid #f0cf73}
+.dc.diamond{background:linear-gradient(115deg,#0b1f4d,#3aa8e0 30%,#e8fbff 45%,#9d7bea 62%,#10275c)!important;color:#fff;text-shadow:0 1px 4px #000c;border:2px solid #cdf3ff}
+.chase{text-align:center;font-size:30px}.chase button{font-size:16px}.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.keys button{font-size:22px;margin:0}
+#hack{position:fixed;inset:0;z-index:7;background:#05080f;color:#3dff8b;display:none;place-items:center;padding:16px;font-family:ui-monospace,monospace;text-align:center;overflow:auto}
+#hack>div{width:100%;max-width:340px}#hack .big{font-size:72px;min-height:100px}#hack button{background:#10261a;color:#3dff8b;border:1px solid #3dff8b;box-shadow:none}
 </style>
 </head>
 <body>
@@ -75,6 +82,7 @@ nav{overflow-x:auto}nav button{flex:1 0 68px}.sub{display:flex;gap:6px;overflow-
 <main id="app"></main>
 <nav id="nav"></nav>
 <div id="sheet"><div id="sbox"></div></div><div id="toast"></div>
+<div id="hack"></div>
 <div id="modal"><div class="box" id="mbox"></div></div>
 <script>
 // Replace with your own Firebase settings if you change projects
@@ -85,6 +93,7 @@ let S={players:[],tx:[],req:[],seq:1}, tab='Home', filter='', stream=null;
 try{const d=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('playbank1'));if(valid(d))S=d}catch(e){}
 function valid(d){const id=/^PLAY_USER_\d+$/;return d&&Array.isArray(d.players)&&Array.isArray(d.tx)&&Array.isArray(d.req)&&Number.isInteger(d.seq)&&d.req.every(r=>Number.isInteger(r.k)&&Number.isInteger(r.a)&&r.a>0&&id.test(r.from)&&id.test(r.to))&&d.players.every(p=>id.test(p.id)&&THEMES[p.theme]&&Number.isFinite(p.bal)&&Number.isFinite(p.start)&&typeof p.name=='string')}
 const CODE={sky:'SKY',purple:'VIO',aqua:'AQU',gold:'GLD',cyan:'CYN',post:'PST'};
+const SKINS={plat:['Platinum',3000],black:['Black',10000],diamond:['Diamond',25000]};
 const TYPES=['Savings','Current (Shopkeeper)','Student / Zero-Balance'];
 const rnd=n=>Array.from({length:n},()=>Math.floor(Math.random()*10)).join('');
 const KINDS={Town:'🏙️',Shipping:'🚢',Utility:'💡',Hotel:'🏨',Factory:'🏭'};
@@ -92,11 +101,12 @@ const SYM=['PGOLD','SKYTC','AGRI','AUTO'];
 function fill(){if(!Array.isArray(S.props))S.props=[['Mumbai','Town',850,120],['Delhi','Town',600,90],['Chennai','Town',500,75],['Kolkata','Town',450,65],['Bengaluru','Town',400,60],['Jaipur','Town',300,45],['Goa','Town',250,40],['Sea Shipments','Shipping',550,100],['Air Cargo','Shipping',650,120],['Rail Freight','Shipping',450,80],['Power Company','Utility',320,50],['Water Works','Utility',300,45],['Royal Palace Hotel','Hotel',700,150],['Beach Resort','Hotel',600,130]].map(([name,type,price,rent],i)=>({k:i+1,name,type,price,rent,owner:'BANK'}));
  S.props=S.props.filter(x=>x&&Number.isInteger(x.k)&&Number.isInteger(x.price)&&x.price>0&&Number.isInteger(x.rent)&&x.rent>0&&KINDS[x.type]&&typeof x.name=='string');
  if(!S.facSeeded){S.props.push(...[['Milk Factory',900,150],['Car Factory',1500,260],['Bike Factory',1100,190]].map(([name,price,rent],i)=>({k:101+i,name,type:'Factory',price,rent,owner:'BANK'})));S.facSeeded=true}
- S.props.forEach(x=>{if(!S.players.some(p=>p.id===x.owner)){x.owner='BANK';x.hotel=false}});const ok=(l,f)=>(Array.isArray(l)?l:[]).filter(x=>x&&Number.isInteger(x.k)&&f(x)), num=(v,d,a,b)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):d, int=x=>Number.isInteger(x.a)&&x.a>0;
- const c=S.cfg||{};S.cfg={title:String(c.title||'Play Bank Simulator').slice(0,30),cur:String(c.cur||'🪙').replace(/[<>&"']/g,'').slice(0,4),mult:num(c.mult,1,0,10),drain:num(c.drain,2,0,20)};
- S.feed=ok(S.feed,x=>typeof x.text=='string');S.npc=ok(S.npc,int);S.trade=ok(S.trade,int);S.auc=ok(S.auc,x=>Number.isInteger(x.bid));S.tickAt=num(S.tickAt,Date.now(),0,9e15);
+ S.props.forEach(x=>{if(!S.players.some(p=>p.id===x.owner)){x.owner='BANK';x.hotel=false;x.goods=0}});const ok=(l,f)=>(Array.isArray(l)?l:[]).filter(x=>x&&Number.isInteger(x.k)&&f(x)), num=(v,d,a,b)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):d, int=x=>Number.isInteger(x.a)&&x.a>0;
+ const c=S.cfg||{};S.cfg={title:String(c.title||'Play Bank Simulator').slice(0,30),cur:String(c.cur||'🪙').replace(/[<>&"']/g,'').slice(0,4),tax:num(c.tax,2,0,10),exempt:num(c.exempt,500,0,1e9),casino:c.casino!==false,mult:num(c.mult,1,0,10),drain:num(c.drain,2,0,20)};
+ S.feed=ok(S.feed,x=>typeof x.text=='string');S.npc=ok(S.npc,int);S.trade=ok(S.trade,int);S.auc=ok(S.auc,x=>Number.isInteger(x.bid));S.tickAt=num(S.tickAt,Date.now(),0,9e15);S.taxAt=num(S.taxAt,0,0,9e15);S.seized=num(S.seized,0,0,1e12);
+ S.cases=ok(S.cases,x=>['chase','hack'].includes(x.type)&&S.players.some(p=>p.id===x.id)&&Number.isFinite(x.end));
  const st=S.stocks||{};S.stocks={};SYM.forEach((y,i)=>{const v=num(st[y]?.p,[250,180,90,320][i],10,1e6);S.stocks[y]={p:v,was:v,j:(Array.isArray(st[y]?.j)?st[y].j:[]).filter(e=>Array.isArray(e)&&e.every(Number.isFinite))}});
- S.players.forEach(p=>{p.hunger=num(p.hunger,100,0,100);p.pos=num(p.pos,0,0,15)|0;const h=p.hold||{};p.hold={};SYM.forEach(y=>p.hold[y]=[num(h[y]?.[0],0,0,1e6),num(h[y]?.[1],0,0,1e12)])});
+ S.players.forEach(p=>{p.spent=num(p.spent,0,0,1e12);p.skin=SKINS[p.skin]&&p.spent>=SKINS[p.skin][1]?p.skin:'';p.jail=num(p.jail,0,0,9e15);p.hunger=num(p.hunger,100,0,100);p.pos=num(p.pos,0,0,15)|0;const h=p.hold||{};p.hold={};SYM.forEach(y=>p.hold[y]=[num(h[y]?.[0],0,0,1e6),num(h[y]?.[1],0,0,1e12)])});
  S.rew=ok(S.rew,x=>Number.isInteger(x.a)&&x.a>0);S.msgs=ok(S.msgs,x=>typeof x.text=='string');S.ann=ok(S.ann,x=>typeof x.text=='string');S.apply=(Array.isArray(S.apply)?S.apply:[]).filter(a=>a&&Number.isInteger(a.k)&&THEMES[a.theme]&&/^[a-z0-9._-]+$/.test(a.h));S.players.forEach(p=>{
  if(!p.user){const base=p.handle.split('@')[0];let u=base,n=1;while(u==='admin'||S.players.some(q=>q.user===u))u=base+ ++n;p.user=u}
  p.pass||=rnd(4);p.own=Array.isArray(p.own)?p.own:[];p.goods=Number.isInteger(p.goods)&&p.goods>0?p.goods:0;
@@ -109,20 +119,45 @@ let ref=null,room='',ver=0,remote='',online=false,pending=null;
 const CLASH='Not saved: another phone changed the game at the same moment, or the connection failed. Check and try again.';
 const synced=()=>pending||Promise.resolve(true);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(ref&&!pending)pending=Promise.resolve().then(push)};
-async function push(){const base=ver,data=JSON.stringify(S);let ok=false;
- try{ok=(await ref.transaction(c=>(c?.v||0)===base?{v:base+1,data}:undefined,undefined,false)).committed}catch(e){}
- if(ok){if(ver<=base){ver=base+1;remote=data}}else if(remote){S=JSON.parse(remote);try{localStorage.setItem(KEY,remote)}catch(e){}refresh()}
- pending=null;return ok}
-function refresh(){if(stream)return;const at=document.activeElement?.id;const q=()=>[...document.querySelectorAll('#app input,#app select,#sheet input,#sheet select')],key=e=>e.id||'sp'+e.value;
- const old=new Map(q().filter(e=>e.type!=='hidden').map(e=>[key(e),e.type==='checkbox'?e.checked:e.value]));render();
- q().forEach(e=>{if(!old.has(key(e)))return;if(e.type==='checkbox')e.checked=old.get(key(e));else e.value=old.get(key(e))});if(at)$('#'+at)?.focus()}
+//MERGE
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function merge(b,m,t,key){
+ if(same(m,b))return t;if(same(t,b))return m;
+ if(['auc','req','apply','trade','npc','cases'].includes(key)&&b&&m&&t&&b.some(x=>![...m,...t].some(y=>y.k===x.k)))throw 0;
+ if(['bal','hunger','goods','hits','spent','seized'].includes(key)&&Number.isFinite(m)&&Number.isFinite(t)){const v=t+m-(b||0);if(key==='hunger')return Math.max(0,Math.min(100,v));if(v<0)throw 0;return v}
+ if(same(m,t)){if(key==='used')throw 0;return m}
+ const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ if(key==='j')return [...new Map([...t,...m].map(e=>[e[0],e])).values()].sort((x,y)=>x[0]-y[0]).slice(-40);
+ if([b,m,t].every(Array.isArray)&&[...b,...m,...t].every(obj)){
+  const id=o=>o.id??o.k??JSON.stringify(o),map=l=>new Map(l.map(o=>[id(o),o])),B=map(b),M=map(m),T=map(t),out=[],front=[];
+  for(const [i,x] of T){if(M.has(i)){if(B.has(i))out.push(merge(B.get(i),M.get(i),x,''));else if(same(M.get(i),x))out.push(x);else throw 0}else if(!B.has(i))out.push(x);else if(!same(x,B.get(i)))throw 0}
+  let old=false;for(const [i,x] of M){if(B.has(i)){old=true;if(!T.has(i)&&!same(x,B.get(i)))throw 0}else if(!T.has(i))(old?out:front).push(x)}
+  return [...front,...out]}
+ if([b,m,t].every(obj)){const o={};for(const k of new Set([...Object.keys(t),...Object.keys(m)])){const v=merge(b[k],m[k],t[k],k);if(v!==undefined)o[k]=v}return o}
+ throw 0}
+//END
+function norm(j){const keep=S;S=JSON.parse(j);fill();const out=S;S=keep;return out}
+async function push(){const base=ver,old=remote,data=JSON.stringify(S);let ok=false;
+ try{const res=await ref.transaction(c=>{if((c?.v||0)===base)return{v:base+1,data};if(!c||!old)return;
+   try{const b=norm(old),m=JSON.parse(data),t=norm(c.data);if(m.resetAt!==b.resetAt||t.resetAt!==b.resetAt)return;return{v:c.v+1,data:JSON.stringify(merge(b,m,t,''))}}catch(e){return}},undefined,false);
+  ok=res.committed;const c=res.snapshot?.val();if(c&&c.v>=ver){ver=c.v;remote=c.data}}catch(e){}
+ if(remote){S=norm(remote);try{localStorage.setItem(KEY,remote)}catch(e){}}
+ pending=null;refresh();return ok}
+let later=false;
+const typing=()=>document.activeElement?.matches?.('#app select,#sheet select,#app input:not([type=checkbox]),#sheet input:not([type=checkbox])');
+setInterval(()=>{if(later&&!typing())refresh()},1000);
+function refresh(){if(stream)return;
+ if(typing()){later=true;const box=$('.msgs');if(box&&sheet==='chat'){const t=document.createElement('div');t.innerHTML=sheets.chat();box.innerHTML=t.querySelector('.msgs').innerHTML;box.scrollTop=box.scrollHeight}return}
+ later=false;const y=scrollY,sy=$('#sbox').scrollTop;document.body.classList.add('quiet');const at=document.activeElement?.id;const q=()=>[...document.querySelectorAll('#app input,#app select,#sheet input,#sheet select')],key=e=>e.id||'sp'+e.value;
+ const old=new Map(q().filter(e=>e.type!=='hidden'||['eid','obal'].includes(e.id)).map(e=>[key(e),e.type==='checkbox'?e.checked:e.value]));render();
+ q().forEach(e=>{if(!old.has(key(e)))return;if(e.type==='checkbox')e.checked=old.get(key(e));else e.value=old.get(key(e))});if(at)$('#'+at)?.focus();$('#sbox').scrollTop=sy;scrollTo(0,y)}
 async function connectFirebase(){
  if(!window.firebase)return;
  try{if(!firebase.apps.length){firebase.initializeApp(FIREBASE_CONFIG);
    firebase.database().ref('.info/connected').on('value',x=>{online=!!x.val();refresh()})}
   await firebase.auth().signInAnonymously();
   ref=firebase.database().ref('rooms/main/state');room='main';firebase.database().ref('.info/serverTimeOffset').on('value',x=>skew=x.val()||0);
-  ref.on('value',x=>{const c=x.val();if(!c){if(S.players.length)save();return}if(c.v<ver)return;const d=JSON.parse(c.data);if(!valid(d))return;ver=c.v;remote=c.data;S=d;fill();try{localStorage.setItem(KEY,c.data)}catch(e){}refresh()},()=>say('Firebase blocked access. Check the database rules.'));
+  ref.on('value',x=>{const c=x.val();if(!c){if(S.players.length)save();return}if(c.v<ver)return;const d=JSON.parse(c.data);if(!valid(d))return;ver=c.v;remote=c.data;if(pending)return;S=d;fill();try{localStorage.setItem(KEY,c.data)}catch(e){}refresh()},()=>say('Firebase blocked access. Check the database rules.'));
   render()
  }catch(e){say('Could not connect: '+(e.code||e.message))}}
 const linkBox=()=>`<p class="mut">${online?'Online: synced with Firebase':'Local mode (localStorage fallback)'}</p>`;
@@ -143,12 +178,13 @@ const sure=m=>modal(`<p>${esc(m)}</p>`,['Yes, continue','Cancel']);
 async function pin(id){const v=await modal(`<h2>${esc(nm(id))}, enter your GAME PIN</h2><p class="mut">Pretend PIN only. Never type a real one.</p>`,['Confirm','Cancel'],true);
  if(v===null)return false;if(v!==P(id).pin){await say('Wrong GAME PIN. Nothing was moved.');return false}return true}
 
-const vault=()=>Math.max(0,100000-S.players.reduce((t,p)=>t+p.bal,0));
+const vault=()=>Infinity;
 function check(from,to,a){if(from==='BANK'&&a>vault())return 'The Bank vault does not have enough coins.';if(!a)return 'Enter a whole amount above 0.';if(from===to)return 'Pick two different accounts.';const f=[from,to].find(i=>P(i)?.frozen);if(f)return nm(f)+' has a frozen account.';if(from!=='BANK'&&P(from).bal<a)return nm(from)+' does not have enough Play Coins.'}
 function post(from,to,a,note){
  if(from==='BANK')a=Math.min(a,vault());if(!a)return 0;
  if(from!=='BANK')P(from).bal-=a;if(to!=='BANK')P(to).bal+=a;
- S.tx.unshift({t:Date.now(),from,to,fn:nm(from),tn:nm(to),a,note,fb:P(from)?.bal,tb:P(to)?.bal});save();return a}
+ if(to==='BANK'&&from!=='BANK'&&(/^(Bought |Hotel in |Auction: )/.test(note)||FOOD.some(f=>f[0]===note)))P(from).spent+=a;
+ S.tx.unshift({k:Date.now()+Math.random(),t:Date.now(),from,to,fn:nm(from),tn:nm(to),a,note,fb:P(from)?.bal,tb:P(to)?.bal});save();return a}
 function buzz(){navigator.vibrate?.([60,40,90]);try{const c=new AudioContext;[660,990].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g).connect(c.destination);o.start(c.currentTime+i*.12);o.stop(c.currentTime+i*.12+.11)})}catch(e){}}
 async function success(text){render();buzz();await modal(`<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 15-17"/></svg><h2>Payment Successful!</h2><p>${esc(text)}</p><p class="stamp">PRETEND GAME. NO REAL MONEY MOVED.</p>`,['Done'])}
 async function send(from,to,a,note,needPin=true,k,guard){
@@ -171,7 +207,7 @@ const quote=y=>{const t=now(),a=Array.from({length:60},(_,i)=>priceAt(y,t-(59-i)
 const holding=(y,p)=>{if(!me||me==='admin')return '';const h=P(me).hold[y];return `<div class="mut">You hold ${h[0]}. Profit or loss at market price: ${h[0]?Math.round(p*h[0]-h[1]):0}</div>`};
 const used=(p,k)=>p.deals?.d===new Date(now()).toDateString()?p.deals[k]||0:0;
 function use(p,k){const d=new Date(now()).toDateString();if(p.deals?.d!==d)p.deals={d};p.deals[k]=(p.deals[k]||0)+1}
-const SHOP=[['🚲 Bicycle','+20 at START',300,20],['🚗 Car','+150 at START',1500,150],['🛡️ Insurance','Never pay Tax',800,0],['🏡 Villa','+300 at START',4000,300],['✈️ Private jet','+1000 at START',15000,1000]];
+const SHOP=[['🚲 Bicycle','+2 per minute',300,20],['🚗 Car','+15 per minute',1500,150],['🛡️ Insurance','Never pay Tax',800,0],['🏡 Villa','+30 per minute',4000,300],['✈️ Private jet','+100 per minute',15000,1000]];
 const badges=p=>(p.own||[]).map(i=>SHOP[i]?.[0].split(' ')[0]).join('');
 const shop=()=>`<h2>Shop</h2>${me!=='admin'?`<div class="box">Your goods: ${P(me).goods||0} (1 crate halves a hotel’s cost)${P(me).goods?btn('Sell 1 to Bank for 100','sellGoods'):''}</div>`:''}${SHOP.map(([n,perk,c],i)=>`<div class="box row"><span><b>${n}</b><div class="mut">${perk}</div></span>${me==='admin'?coin(c):P(me).own.includes(i)?'<b>Owned</b>':btn(coin(c),'shop',i)}</div>`).join('')}`;
 const active=()=>S.players.filter(p=>!p.frozen&&p.hunger);
@@ -183,17 +219,78 @@ const hotelCost=x=>{const h=Math.floor(x.price/2);return P(me).goods?Math.floor(
 const PR=k=>S.props.find(x=>x.k==k), rentOf=x=>x.hotel?x.rent*3:x.rent, half=n=>Math.floor(n/2);
 const deal=(k,test,change)=>()=>{const x=PR(k);if(!x||!test(x))return 'This property just changed. Please check again.';change(x)};
 const tradeBox=x=>x.owner===me?`<select id="tb${x.k}">${S.players.filter(p=>p.id!==me).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><input id="ta${x.k}" type="number" placeholder="Goods price">${btn('Export offer','exportG',x.k)}${S.trade.filter(t=>t.fac===x.k).map(t=>`<div>${esc(nm(t.from))} wants goods for ${coin(t.a)}<div class="row">${btn('Accept','tradeOk',t.k)}${btn('Decline','tradeNo',t.k,'alt')}</div></div>`).join('')}`:`<input id="ta${x.k}" type="number" placeholder="Your price">${btn('Request import','importG',x.k)}`;
-const market=fac=>`<h2>${fac?'Factories':'Properties'}</h2><p class="mut">The Bank (admin) owns everything until a player buys it. Landed on one? Pay its rent.</p>${S.props.filter(x=>(x.type==='Factory')===fac).map(x=>`<div class="box"><div class="pay"><i class="av">${KINDS[x.type]}</i><div style="flex:1"><b>${esc(x.name)}${x.hotel?' 🏨':''}</b><div class="mut">${x.owner==='BANK'?'For sale':'<span class="sold">SOLD</span> to '+esc(nm(x.owner))}</div></div><div class="amt">${coin(x.price)}<div class="mut">Rent ${coin(rentOf(x))}</div></div></div><div class="row">${me==='admin'?(x.owner!=='BANK'?btn('Take back to Bank','reclaim',x.k,'alt'):'')+btn('Delete','delProp',x.k,'alt'):x.owner===me?(x.type==='Town'&&!x.hotel?btn('Build hotel '+coin(hotelCost(x))+(P(me).goods?' using 1 crate':''),'build',x.k):'')+btn('Sell to Bank','sell',x.k,'alt'):(x.owner!=='BANK'?'':canBuy(x.k)?btn('Buy','buy',x.k):'<span class="mut">'+(TILES.includes(x.k)?'Land on it to buy':'Land on Parking to buy (one per visit)')+'</span>')}${me==='admin'&&x.owner==='BANK'||x.owner===me?btn('Auction','auction',x.k,'alt'):''}</div>${fac&&me!=='admin'&&x.owner!=='BANK'?(x.owner===me?'<div class="mut">Goods in stock: '+(x.goods||0)+'</div>'+btn('Run shift ('+(5-used(P(me),'w'))+' of 5 left)','work',x.k):'')+'<div class="mut">Deals left today: '+(5-used(P(me),'f'))+' of 5</div>'+tradeBox(x):''}</div>`).join('')}
+const market=fac=>`<h2>${fac?'Factories':'Properties'}</h2><p class="mut">The Bank (admin) owns everything until a player buys it. Landed on one? Pay its rent.</p>${S.props.filter(x=>(x.type==='Factory')===fac).map(x=>`<div class="box"><div class="pay"><i class="av">${KINDS[x.type]}</i><div style="flex:1"><b>${esc(x.name)}${x.hotel?' 🏨':''}</b><div class="mut">${x.owner==='BANK'?'For sale':'<span class="sold">SOLD</span> to '+esc(nm(x.owner))}</div></div><div class="amt">${coin(x.price)}<div class="mut">Rent ${coin(rentOf(x))}</div></div></div><div class="row">${me==='admin'?(x.owner!=='BANK'?btn('Take back to Bank','reclaim',x.k,'alt'):'')+btn('Delete','delProp',x.k,'alt'):x.owner===me?(x.type==='Town'&&!x.hotel?btn('Build hotel '+coin(hotelCost(x))+(P(me).goods?' using 1 crate':''),'build',x.k):'')+btn('Sell to Bank','sell',x.k,'alt'):(x.owner!=='BANK'?'':canBuy(x.k)?btn('Buy','buy',x.k):'<span class="mut">'+(TILES.includes(x.k)?'Land on it to buy':'Land on Parking to buy (one per visit)')+'</span>')}${me==='admin'&&x.owner==='BANK'||x.owner===me?btn('Auction','auction',x.k,'alt'):''}</div>${fac&&me!=='admin'&&x.owner!=='BANK'?(x.owner===me?'<div class="mut">Goods in stock: '+(x.goods||0)+'</div>'+btn('Run shift','work',x.k):'')+tradeBox(x):''}</div>`).join('')}
  ${me==='admin'?`<h2>Add a property</h2><div class="box"><input id="bn" maxlength="30" placeholder="Name"><select id="bt" aria-label="Type">${Object.keys(KINDS).map(t=>`<option>${t}</option>`).join('')}</select><input id="bp" type="number" placeholder="Price"><input id="br" type="number" placeholder="Rent">${btn('Add to Bank','addProp')}</div>`:''}`;
+const TAX_EVERY=6e5;
+// Crime, police, casino, hacker (all pretend)
+const CRIMES=[['Take a bribe',200,500,2],['Fake invoice',600,1200,3],['Loot the city fund',1500,3000,4]];
+const ROADS=['🏚️ Back alley','🚇 Metro','🛶 River boat'];
+const HACK={fee:300,prize:2500,fine:600,len:[6,8,10]};
+const rand=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const jailed=()=>P(me).jail>now();
+const myCase=()=>S.cases.find(c=>c.id===me);
+const blocked=()=>P(me).frozen?'Your account is frozen.':jailed()?'You are in the lock-up until '+new Date(P(me).jail).toLocaleTimeString('en-IN')+'.':myCase()?'The police are already after you.':'';
+const newCase=o=>{const c={k:Date.now()*100+rand(0,99),id:me,...o};S.cases.push(c);return c};
+function arrest(c,why){const p=P(c.id);S.cases=S.cases.filter(x=>x.k!==c.k);if(!p)return;
+ const f=Math.min(p.bal,c.fine);if(f)post(p.id,'BANK',f,'Police fine');p.jail=now()+(c.type==='hack'?3e5:12e4);S.seized+=c.a||0;
+ S.feed=[{k:Date.now(),by:'police',text:'🚓 '+p.name+' was caught ('+why+'). Fine '+f+(c.a?', '+c.a+' dirty coins frozen':'')+'.'},...S.feed].slice(0,50);save()}
+const crimeView=()=>{if(me==='admin')return `<h2>Police desk</h2><div class="box">Dirty coins frozen so far: <b>${coin(S.seized)}</b></div>${S.cases.map(c=>`<div class="box">${esc(nm(c.id))}: ${c.type==='hack'?'hacking now':'on the run with '+coin(c.a)}</div>`).join('')||'<div class="box">No open cases.</div>'}`;
+ const c=myCase();
+ if(c?.type==='chase')return `<h2>🚓 Police chase!</h2><div class="box chase">🏃 💰 … 👮<p class="mut">${coin(c.a)} is held as dirty money. ${c.left} more escape${c.left>1?'s':''} needed before ${new Date(c.end).toLocaleTimeString('en-IN')}. The police will block one road.</p>${ROADS.map((r,i)=>btn(r,'flee',i)).join('')}</div>`;
+ if(c)return '<h2>Crime</h2><div class="box">A hack is in progress. Leaving it counts as being caught.</div>';
+ const why=blocked();
+ return `<h2>Underworld</h2><p class="mut">Dirty money stays outside your balance until you escape. Get caught: it is frozen for good, you pay a fine and sit in the lock-up. 3 jobs a day.</p>${why?`<div class="box">${why}</div>`:''}${CRIMES.map(([n,lo,hi,r],i)=>`<div class="box"><b>${n}</b><div class="mut">${lo} to ${hi} coins · escape ${r} times · chance about ${Math.round(Math.pow(2/3,r)*100)}%</div>${why?'':btn('Do it','crime',i,'alt')}</div>`).join('')}
+ <h2>💻 Hack the Bank vault</h2><div class="box"><p class="mut">Fee ${HACK.fee}. Prize ${HACK.prize}. Three locks: digits flash one at a time, then you type them. The last lock is typed backwards. One wrong key or a timeout and the police get you: ${HACK.fine} fine and 5 minutes locked up. Once a day.</p>${why?'':btn('Start hacking','hack')}</div>`};
+const casinoView=()=>{if(!S.cfg.casino)return '<h2>Casino</h2><div class="box">The admin has closed the casino.</div>';if(me==='admin')return '<h2>Casino</h2><div class="box">Open. You can close it in Settings.</div>';
+ return `<h2>🎰 Casino</h2><p class="mut">Play coins only. The house has the edge, so over many games you lose. Bets 10 to 200, ${10-used(P(me),'g')} plays left today.</p><div class="box"><input id="stake" type="number" value="50" aria-label="Bet"><div class="row">${btn('Heads (x1.9)','bet','coin:0')}${btn('Tails (x1.9)','bet','coin:1')}</div><p class="mut">Guess the die (x5.5)</p><div class="row">${[1,2,3,4,5,6].map(n=>btn(n,'bet','die:'+n,'alt')).join('')}</div>${btn('Spin slots (three alike x10, two alike x1.5)','bet','slot:0')}</div>`};
+const styles=()=>{const p=P(me);return `<h2>Card styles</h2><p class="mut">Spent with the Bank so far: ${coin(p.spent)}. Shop, food, property, hotel and Bank auction buys count.</p>${p.skin?btn('Use normal card','skin','none','alt'):''}${Object.entries(SKINS).map(([k,[n,need]])=>`<div class="box row"><span><b>${n}</b><div class="mut">Spend ${coin(need)}</div></span>${p.skin===k?'<b>In use</b>':p.spent>=need?btn('Use','skin',k):'<span class="mut">🔒 '+coin(need-p.spent)+' to go</span>'}</div>`).join('')}`};
+
+// The hack runs in its own full-screen layer so syncing cannot redraw it
+function runHack(key){const box=$('#hack');let stage=0,timers=[],done=false;box.style.display='grid';
+ const later2=(f,ms)=>timers.push(setTimeout(f,ms));
+ const stop2=()=>{timers.forEach(clearTimeout);timers=[]};
+ const finish=async won=>{if(done)return;done=true;stop2();box.style.display='none';box.innerHTML='';
+  await synced();const c=S.cases.find(c=>c.k===key);if(!c)return say('Time was up. The police already closed the case.');
+  if(won&&now()<=c.end){S.cases=S.cases.filter(x=>x.k!==key);post('BANK',c.id,HACK.prize,'Vault hack');if(!await synced())return say(CLASH);return success('Vault cracked. You took '+coin(HACK.prize))}
+  arrest(c,'hacking the Bank');if(!await synced())return say(CLASH);render();await say('🚨 BUSTED! The police caught you hacking.')};
+ const lock=()=>{const n=HACK.len[stage],code=Array.from({length:n},()=>rand(0,9)),back=stage===2;let pos=0;
+  box.innerHTML=`<div><h2>LOCK ${stage+1} of 3</h2><p>Memorise ${n} digits${back?'. Type them BACKWARDS':''}</p><div class="big" id="hd">…</div></div>`;
+  code.forEach((d,i)=>{later2(()=>$('#hd').textContent=d,800+i*650);later2(()=>$('#hd').textContent='·',800+i*650+500)});
+  later2(()=>{const want=back?[...code].reverse():code,keys=[0,1,2,3,4,5,6,7,8,9].sort(()=>Math.random()-.5);
+   box.innerHTML=`<div><h2>LOCK ${stage+1} of 3</h2><p>${back?'Type BACKWARDS. ':''}${n+4} seconds</p><div class="big" id="hd">${'_'.repeat(n)}</div><div class="keys">${keys.map(k=>`<button data-key="${k}">${k}</button>`).join('')}</div></div>`;
+   later2(()=>finish(false),(n+4)*1000);
+   box.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{if(+b.dataset.key!==want[pos])return finish(false);pos++;$('#hd').textContent='*'.repeat(pos)+'_'.repeat(n-pos);
+    if(pos===n){stop2();stage++;stage<3?lock():finish(true)}})},800+n*650)};
+ document.addEventListener('visibilitychange',function v(){if(done)return document.removeEventListener('visibilitychange',v);if(document.hidden)finish(false)});
+ lock()}
+
 const A={
+ city(n){tab='Board';sub=n;sheet=null;render();scrollTo(0,0)},
+ skin(k){const p=P(me);if(k!=='none'&&!(SKINS[k]&&p.spent>=SKINS[k][1]))return;p.skin=k==='none'?'':k;save();render()},
+ async crime(i){const why=blocked();if(why)return say(why);const p=P(me);if(used(p,'c')>=3)return say('Three jobs a day is the limit.');const [n,lo,hi,left]=CRIMES[i];
+  if(!await sure(n+'? If the police catch you, you pay a fine.'))return;if(blocked())return;const q=P(me),a=rand(lo,hi);use(q,'c');newCase({type:'chase',a,left,fine:Math.round(a*.3),end:now()+9e4});
+  save();if(!await synced())return say(CLASH);render()},
+ async flee(i){const c=myCase();if(c?.type!=='chase')return;const police=rand(0,2),late=now()>c.end;
+  if(late||police===+i){arrest(c,late?'too slow':'took the '+ROADS[i].slice(ROADS[i].indexOf(' ')+1));if(!await synced())return say(CLASH);save();render();return say(late?'Too slow. The police caught you.':'👮 The police were waiting at the '+ROADS[police]+'. Caught!')}
+  c.left--;const won=!c.left;if(won){S.cases=S.cases.filter(x=>x.k!==c.k);post('BANK',me,c.a,'Cash deal')}
+  save();if(!await synced())return say(CLASH);render();await say(won?'You escaped! '+coin(c.a)+' is now yours.':'Clear. The police went to the '+ROADS[police]+'. Keep running.')},
+ async hack(){const why=blocked();if(why)return say(why);if(used(P(me),'h'))return say('One hack a day. Try tomorrow.');if(P(me).bal<HACK.fee)return say('You need '+HACK.fee+' coins for the fee.');
+  if(!await sure('One mistake and the police catch you. Closing or leaving the app also counts. Start?'))return;if(blocked()||P(me).bal<HACK.fee)return;if(!await pin(me))return;
+  const p=P(me);use(p,'h');post(me,'BANK',HACK.fee,'Hacking kit');const c=newCase({type:'hack',fine:HACK.fine,end:now()+12e4});if(!await synced())return say(CLASH);render();runHack(c.k)},
+ async bet(v){if(!S.cfg.casino)return say('The casino is closed.');const why=P(me).frozen?'Your account is frozen.':jailed()?'No betting from the lock-up.':'';if(why)return say(why);
+  const [g,x]=v.split(':'),a=amount('stake'),p=P(me);if(a<10||a>200)return say('Bet 10 to 200 coins.');if(p.bal<a)return say('Not enough coins.');if(used(p,'g')>=10)return say('No plays left today.');
+  let mult=0,msg;if(g==='coin'){const r=rand(0,1);mult=r===+x?1.9:0;msg=r?'Tails':'Heads'}else if(g==='die'){const r=rand(1,6);mult=r===+x?5.5:0;msg='Die shows '+r}
+  else{const r=[0,1,2].map(()=>['🍒','🍋','🔔','⭐','💎','7️⃣'][rand(0,5)]),k=new Set(r).size;mult=k===1?10:k===2?1.5:0;msg=r.join(' ')}
+  use(p,'g');const win=Math.floor(a*mult),net=win-a;if(net>0)post('BANK',me,net,'Casino win');else if(net<0)post(me,'BANK',-net,'Casino loss');
+  save();if(!await synced())return say(CLASH);render();await say(msg+'. '+(win?'You get back '+coin(win)+'.':'You lost '+coin(a)+'.'))},
  theme(){const d=document.documentElement,n=(d.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark'?'light':'dark';d.dataset.theme=n;localStorage.setItem('pbtheme',n)},
  async forgot(){const p=S.players.find(p=>p.user===val('fu').toLowerCase()),w=val('fw');if(!p||p.pin!==val('fp'))return say('Username or GAME PIN is wrong.');if(!/^\d{4}$/.test(w))return say('Use a 4-digit password.');p.pass=w;sheet=null;save();if(!await synced())return say(CLASH);render();await say('Password changed. You can log in now.')},
- cfg(){S.cfg={title:val('ct'),cur:val('cc'),mult:Number(val('cm')),drain:Number(val('cd'))};fill();save();render()},
+ cfg(){S.cfg={title:val('ct'),cur:val('cc'),mult:Number(val('cm')),drain:Number(val('cd')),tax:Number(val('cx')),exempt:Number(val('ce')),casino:$('#cs').checked};fill();save();render()},
  sub(n){sub=n;render()},
- async tick(){if(!tick(me==='admin'))return say('Not due yet. Income arrives once a minute.');render()},
+ async tick(){if(!tick())return say('Not due yet. Income arrives once a minute.');render()},
  async roll(){if(turnId()!==me)return say('Wait for your turn.');if(now()-(P(me).rolled||0)<30000)return say('Wait 30 seconds between rolls.');const p=P(me),n=1+Math.floor(Math.random()*6);
   let at=p.pos+n;const pass=at>=16;at%=16;p.pos=at;p.dice=n;p.rolled=now();p.parkUsed=false;S.turn=S.players[(S.players.indexOf(p)+1)%S.players.length].id;S.turnAt=now();const t=TILES[at];let msg='You rolled '+n+'. ';
-  if(pass){const b=200+p.own.reduce((a,i)=>a+(SHOP[i]?.[3]||0),0);msg+='Passed START: +'+post('BANK',me,b,'Passed START')+'. '}
+  if(pass){const b=200;msg+='Passed START: +'+post('BANK',me,b,'Passed START')+'. '}
   if(t==='Tax'&&p.own.includes(2))msg+='Insurance covered your tax.';
   else if(t==='Tax'&&p.bal){post(me,'BANK',Math.min(100,p.bal),'Tax');msg+='Tax paid.'}
   else if(t==='Chance'){if(Math.random()<.5){msg+='Chance: +'+post('BANK',me,50,'Chance')+'.'}else if(p.bal>=50){post(me,'BANK',50,'Chance');msg+='Chance: -50.'}}
@@ -203,18 +300,20 @@ const A={
   else if(t==='Parking')msg+='You can buy a place that is not on the board.';
   save();if(!await synced())return say(CLASH);render();await say(msg)},
  async shop(i){const [n,,c]=SHOP[i];if(P(me).own.includes(+i))return;await send(me,'BANK',c,'Bought '+n,true,0,()=>{const p=P(me);if(p.own.includes(+i))return 'You already own it.';p.own.push(+i)})},
- async work(k){const x=PR(k),p=P(me);if(x?.owner!==me||p.frozen)return;if(used(p,'w')>=5)return say('All 5 factory shifts used today.');use(p,'w');x.goods=(x.goods||0)+1;save();if(!await synced())return say(CLASH);render();await say('Made 1 crate of goods at '+x.name+'.')},
+ async work(k){const x=PR(k),p=P(me);if(x?.owner!==me||p.frozen)return;use(p,'w');x.goods=(x.goods||0)+1;save();if(!await synced())return say(CLASH);render();await say('Made 1 crate of goods at '+x.name+'.')},
  async sellGoods(){if(!P(me).goods)return;await send('BANK',me,100,'Sold goods',false,0,()=>{const p=P(me);if(!p.goods)return 'No goods left.';p.goods--})},
  async freemeal(){const p=P(me);if(p.bal>=20||p.hunger>=20)return say('Free meals are only for players with under 20 coins and under 20% food.');p.hunger+=20;save();render()},
  view3d(){view3d=!view3d;try{localStorage.setItem('pb3d',view3d?'1':'0')}catch(e){}render()},
  async food(i){const [n,c,h]=FOOD[i];await send(me,'BANK',c,n,true,0,()=>{const p=P(me);p.hunger=Math.min(100,p.hunger+h)})},
  async stock(v){const [d,y]=v.split(':'),p=priceAt(y,now());
-  if(d==='b'){if(used(P(me),'t')>=5)return say('All 5 share buys used today.');const c=Math.ceil(p*1.03);return send(me,'BANK',c,'Buy '+y,false,0,()=>{const q=P(me).hold[y];use(P(me),'t');q[0]++;q[1]+=c;move(y,1.02,'bought')})}
+  if(d==='b'){const c=Math.ceil(p*1.03);return send(me,'BANK',c,'Buy '+y,false,0,()=>{const q=P(me).hold[y];use(P(me),'t');q[0]++;q[1]+=c;move(y,1.02,'bought')})}
   if(P(me).hold[y][0]<1)return say('You hold none.');await send('BANK',me,Math.floor(p/1.03),'Sell '+y,false,0,()=>{const q=P(me).hold[y];if(q[0]<1)return 'Already sold.';q[1]-=q[1]/q[0];q[0]--;move(y,1/1.02,'sold')})},
  post(){const text=val('ft');if(!text)return;S.feed=[{k:Date.now(),by:me,text},...S.feed].slice(0,50);$('#ft').value='';save();render()},
- async npc(v){const [d,k]=v.split(':'),o=S.npc.find(o=>o.k==k&&o.id===me);if(!o||P(me).frozen)return;if(d==='y'&&o.a>vault())return say('The Bank vault is too low. Try again later.');S.npc=S.npc.filter(x=>x!==o);if(d==='y')post('BANK',me,o.a,'Shopper offer');save();if(!await synced())return say(CLASH);render()},
- exportG(k){const x=PR(k),to=val('tb'+k),a=amount('ta'+k);if(x?.owner!==me||!to||!a)return say('Pick a buyer and price.');if(!x.goods)return say('Run a shift first: you have no goods.');if(used(P(me),'f')>=5)return say('All 5 factory deals used today.');use(P(me),'f');S.req.push({k:Date.now(),from:to,to:me,a,note:'Goods from '+x.name,fac:x.k,by:me});save();return say('Offer sent. The buyer pays from Home.')},
- importG(k){const x=PR(k),a=amount('ta'+k);if(!x||!a)return say('Enter a price.');if(used(P(me),'f')>=5)return say('All 5 factory deals used today.');use(P(me),'f');S.trade.push({k:Date.now(),fac:x.k,from:me,a});save();return say('Request sent to the owner.')},
+ async npc(v){const [d,k]=v.split(':'),o=S.npc.find(o=>o.k==k&&o.id===me),p=P(me);if(!o)return say('That visitor has left.');if(p.frozen)return say('Your account is frozen.');
+  if(d==='y'){if(o.type==='sell'){if(!p.goods)return say('You have no crates to sell.');p.goods--}if(o.type==='buy'){if(p.bal<o.a)return say('You do not have enough coins.');p.goods=(p.goods||0)+1;post(me,'BANK',o.a,'Crate from '+o.n)}else post('BANK',me,o.a,'Deal with '+(o.n||'a shopper'))}
+  S.npc=S.npc.filter(x=>x!==o);save();if(!await synced())return say(CLASH);render()},
+ exportG(k){const x=PR(k),to=val('tb'+k),a=amount('ta'+k);if(x?.owner!==me||!to||!a)return say('Pick a buyer and price.');if(!x.goods)return say('Run a shift first: you have no goods.');use(P(me),'f');S.req.push({k:Date.now(),from:to,to:me,a,note:'Goods from '+x.name,fac:x.k,by:me});save();return say('Offer sent. The buyer pays from Home.')},
+ importG(k){const x=PR(k),a=amount('ta'+k);if(!x||!a)return say('Enter a price.');use(P(me),'f');S.trade.push({k:Date.now(),fac:x.k,from:me,a});save();return say('Request sent to the owner.')},
  tradeOk(k){const t=S.trade.find(t=>t.k==k),x=t&&PR(t.fac);if(x?.owner!==me)return;if(!x.goods)return say('Run a shift first: you have no goods.');S.req.push({k:Date.now(),from:t.from,to:me,a:t.a,note:'Goods from '+x.name,fac:x.k,by:t.from});S.trade=S.trade.filter(y=>y!==t);save();render()},
  tradeNo(k){const t=S.trade.find(t=>t.k==k);if(t&&PR(t.fac)?.owner===me){refund(t.from,t.k);S.trade=S.trade.filter(y=>y!==t);save();render()}},
  auction(k){const x=PR(k);if(!x||!(me==='admin'?x.owner==='BANK':x.owner===me))return;if(S.auc.some(a=>a.prop===x.k))return say('Already on auction.');S.auc.push({k:Date.now(),prop:x.k,seller:x.owner,bid:half(x.price),by:'',end:now()+60000});sub='Auctions';save();render()},
@@ -224,12 +323,12 @@ const A={
   if(!a.by||x.owner!==a.seller){drop();save();return render()}
   if(P(a.by).frozen||P(a.by).bal<a.bid){a.by='';a.bid=half(x.price);a.end=now()+60000;save();render();return say('The winner cannot pay. Bidding has restarted.')}
   await send(a.by,x.owner,a.bid,'Auction: '+x.name,false,0,()=>{const y=PR(a.prop);y.owner=a.by;drop()})},
- async buy(k){const x=PR(k);if(x?.owner==='BANK'&&canBuy(k))await send(me,'BANK',x.price,'Bought '+x.name,true,0,deal(k,y=>y.owner==='BANK'&&canBuy(k),y=>{y.owner=me;if(!TILES.includes(+k))P(me).parkUsed=true}))},
+ async buy(k){const x=PR(k);if(S.auc.some(a=>a.prop==k))return say('This property is on auction. Bid for it instead.');if(x?.owner==='BANK'&&canBuy(k))await send(me,'BANK',x.price,'Bought '+x.name,true,0,deal(k,y=>y.owner==='BANK'&&canBuy(k),y=>{y.owner=me;if(!TILES.includes(+k))P(me).parkUsed=true}))},
  async rent(k){const x=PR(k);if(!x||x.owner===me)return;const o=x.owner,r=rentOf(x);await send(me,o,r,'Rent: '+x.name,true,0,deal(k,y=>y.owner===o&&rentOf(y)===r,y=>{y.hits=(y.hits||0)+1}))},
  async build(k){const x=PR(k);if(x?.owner!==me||x.hotel)return;const c=hotelCost(x),crate=!!P(me).goods;await send(me,'BANK',c,'Hotel in '+x.name,true,0,()=>{const y=PR(k),p=P(me);if(y?.owner!==me||y.hotel||(crate&&!p.goods))return 'This changed. Please check again.';y.hotel=true;if(crate)p.goods--})},
- async sell(k){const x=PR(k);if(x?.owner!==me)return;const a=half(x.price)+(x.hotel?half(half(x.price)):0);if(await sure('Sell '+x.name+' to the Bank for '+a+' coins?'))await send('BANK',me,a,'Sold '+x.name,false,0,deal(k,y=>y.owner===me,y=>{y.owner='BANK';y.hotel=false}))},
+ async sell(k){const x=PR(k);if(x?.owner!==me)return;const a=half(x.price)+(x.hotel?half(half(x.price)):0);if(await sure('Sell '+x.name+' to the Bank for '+a+' coins?'))await send('BANK',me,a,'Sold '+x.name,false,0,deal(k,y=>y.owner===me,y=>{y.owner='BANK';y.hotel=false;y.goods=0}))},
  addProp(){const name=val('bn'),price=amount('bp'),rent=amount('br');if(!name||!price||!rent)return say('Enter a name, price and rent.');S.props.push({k:Date.now(),name,type:val('bt'),price,rent,owner:'BANK'});save();render()},
- async reclaim(k){if(!await sure('Take this property back to the Bank?'))return;const x=PR(k);if(!x)return;x.owner='BANK';x.hotel=false;save();render()},
+ async reclaim(k){if(!await sure('Take this property back to the Bank?'))return;const x=PR(k);if(!x)return;x.owner='BANK';x.hotel=false;x.goods=0;save();render()},
  async delProp(k){if(!await sure('Delete this property?'))return;S.props=S.props.filter(x=>x.k!=k);save();render()},
  open(n){sheet=n;render()},close(){sheet=null;render()},go(t){tab=t;sheet=null;render();scrollTo(0,0)},
  chat(i){peer=i;sheet='chat';render()},
@@ -249,9 +348,9 @@ const A={
  async register(){const name=val('rgn'),h=val('rgh').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g,''),code=val('rgp');
   if(!name||!h||!/^\d{4}$/.test(code))return say('Enter a name, handle and 4-digit GAME PIN.');
   if(h==='admin'||S.players.some(p=>p.handle===h+'@playupi'||p.user===h)||S.apply.some(a=>a.h===h))return say('That handle is taken.');
-  S.apply.push({k:Date.now(),name,h,pin:code,city:val('rgc'),theme:val('rgt'),type:val('rgy')});sheet=null;save();if(!await synced())return say(CLASH);render();await say('Request sent. Ask the admin to approve it. The admin will give you your username and password.')},
- async approve(k){const a=S.apply.find(a=>a.k==k),b=Number(val('dep'+k));if(!Number.isInteger(b)||b<0)return say('Enter a whole opening deposit.');
-  const n='PLAY_USER_'+String(S.seq++).padStart(2,'0');S.players.push({id:n,name:a.name,handle:a.h+'@playupi',pin:a.pin,city:a.city,theme:a.theme,type:a.type,bal:0,start:b});S.apply=S.apply.filter(x=>x!==a);fill();if(b)post('BANK',n,b,'Opening deposit');save();if(!await synced())return say(CLASH);render();await A.kit(n,true);await say('Tell the player to use Forgot password with their handle name and GAME PIN to set a password.')},
+  S.apply.push({k:Date.now(),name,h,pin:code,city:val('rgc'),theme:val('rgt'),type:val('rgy')});sheet=null;save();if(!await synced())return say(CLASH);render();await say('Request sent. Ask the admin to approve it. After approval, tap Forgot password, enter your handle name and GAME PIN, and set a password.')},
+ async approve(k){const a=S.apply.find(a=>a.k==k);if(!a)return say('That request was already handled.');const b=Number(val('dep'+k));if(!Number.isInteger(b)||b<0)return say('Enter a whole opening deposit.');
+  const n='PLAY_USER_'+String(S.seq++).padStart(2,'0');S.players.push({id:n,name:a.name,handle:a.h+'@playupi',pin:a.pin,city:a.city,theme:a.theme,type:a.type,bal:0,start:b});S.apply=S.apply.filter(x=>x!==a);fill();if(b)post('BANK',n,b,'Opening deposit');save();if(!await synced())return say(CLASH);render();await A.kit(n,true);await say('Tell the player to use Forgot password with username '+P(n)?.user+' and their GAME PIN.')},
  reject(k){S.apply=S.apply.filter(a=>a.k!=k);save();render()},
  pay:()=>send(val('from'),val('to'),amount('a'),val('note')),
  cash:sign=>{const id=val('who');if(!id)return say('Add a player first.');return send(sign>0?'BANK':id,sign>0?id:'BANK',amount('ca'),val('reason'),false)},
@@ -270,17 +369,17 @@ const A={
   if(!name||!h||!Number.isInteger(b)||b<0||!/^\d{4}$/.test(code))return say('Enter a name, handle, whole balance and 4-digit GAME PIN.');
   if(S.players.some(p=>p.handle===h+'@playupi'&&p.id!==id))return say('That handle is taken.');
   const d={name,handle:h+'@playupi',pin:code,theme:val('pt'),type:val('ty'),dob:val('dob'),city:val('city')};
-  if(id){const p=P(id),diff=b-p.bal;if(diff&&p.frozen)return say('Unfreeze the account before changing its balance.');Object.assign(p,d);fill();if(diff)post(diff>0?'BANK':id,diff>0?id:'BANK',Math.abs(diff),'Cashier correction');save();render()}
+  if(id){const p=P(id),diff=Math.max(-p.bal,b-Number(val('obal')));if(diff&&p.frozen)return say('Unfreeze the account before changing its balance.');Object.assign(p,d);fill();if(diff)post(diff>0?'BANK':id,diff>0?id:'BANK',Math.abs(diff),'Cashier correction');save();render()}
   else{const n='PLAY_USER_'+String(S.seq++).padStart(2,'0');S.players.push({id:n,...d,bal:0,start:b});fill();if(b)post('BANK',n,b,'Opening deposit');save();if(!await synced())return say(CLASH);render();buzz();await A.kit(n,true)}},
  async kit(id,isNew){const p=P(id),row=(k,v)=>`<div class="row"><span class="mut">${k}</span><b class="amt">${esc(v)}</b></div>`;
   const done=modal((isNew?'<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 15-17"/></svg><h2>Account Opened Successfully!</h2>':'<h2>Welcome kit</h2>')+card(p)+row('Name',p.name)+row('Date of birth',p.dob||'Not given')+row('Game town',p.city||'Not given')+row('Bank',THEMES[p.theme][0])+row('Account type',p.type)+row('Account number',p.acc)+row('IFSC',p.ifsc)+row('UPI handle',p.handle)+row('Username',me==='admin'?'Hidden (private)':p.user)+row('Password',me==='admin'?'Hidden (private)':p.pass)+row('Opening deposit',coin(p.start))+row('Balance now',coin(p.bal))+'<p class="stamp">PRETEND ACCOUNT FOR GAMES ONLY</p>',['Done']);draw();await done},
  async freeze(id){const p=P(id);if(!await sure((p.frozen?'Unfreeze ':'Freeze ')+p.name+'?'))return;const q=P(id);if(!q)return;q.frozen=!p.frozen;save();render()},
  tag(t){$('#reason').value=t},
- edit(id){const p=P(id);$('#eid').value=id;$('#pn').value=p.name;$('#ph').value=p.handle;$('#pb').value=p.bal;$('#pp').value=p.pin;$('#pt').value=p.theme;$('#ty').value=p.type;$('#dob').value=p.dob||'';$('#city').value=p.city||'';$('#pn').focus()},
+ edit(id){const p=P(id);$('#eid').value=id;$('#pn').value=p.name;$('#ph').value=p.handle;$('#pb').value=p.bal;$('#obal').value=p.bal;$('#pp').value=p.pin;$('#pt').value=p.theme;$('#ty').value=p.type;$('#dob').value=p.dob||'';$('#city').value=p.city||'';$('#pn').focus()},
  async del(id){if(!await sure(`Delete ${nm(id)}? History stays in the passbook.`))return;S.players=S.players.filter(p=>p.id!==id);S.auc=S.auc.filter(a=>a.by!==id&&a.seller!==id);fill();S.trade=S.trade.filter(t=>t.from!==id);S.req=S.req.filter(r=>r.from!==id&&r.to!==id);save();render()},
- async reset(){if(!await sure('Reset game? History and requests are erased and everyone returns to their starting balance.'))return;S.tx=[];S.req=[];S.rew=[];S.msgs=[];S.ann=[];S.props.forEach(x=>{x.owner='BANK';x.hotel=false;x.hits=0;x.goods=0});S.players.forEach(p=>{p.hunger=100;p.pos=0;p.hold={};p.own=[];p.goods=0;p.deals=null;p.dice=0});S.feed=[];S.tape=[];S.turn=null;S.turnAt=0;S.npc=[];S.trade=[];S.auc=[];S.stocks=null;fill();S.players.forEach(p=>p.bal=p.start);filter='';save();render()},
+ async reset(){if(!await sure('Reset game? History and requests are erased and everyone returns to their starting balance.'))return;S.tx=[];S.req=[];S.rew=[];S.msgs=[];S.ann=[];S.props.forEach(x=>{x.owner='BANK';x.hotel=false;x.hits=0;x.goods=0});S.players.forEach(p=>{p.hunger=100;p.pos=0;p.hold={};p.own=[];p.goods=0;p.deals=null;p.dice=0;p.spent=0;p.skin='';p.jail=0});S.cases=[];S.seized=0;S.taxAt=0;S.feed=[];S.tape=[];S.turn=null;S.turnAt=0;S.npc=[];S.trade=[];S.auc=[];S.stocks=null;S.resetAt=Date.now();fill();S.players.forEach(p=>p.bal=p.start);filter='';save();render()},
  export(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='play-bank-backup.json';a.click()},
- import(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!valid(d))throw 0;if(await sure('Replace the current game with this backup?')){S=d;fill();save();render()}}catch(e){say('That is not a valid game backup.')}};i.click()},
+ import(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());if(!valid(d))throw 0;if(await sure('Replace the current game with this backup?')){S=d;S.resetAt=Date.now();fill();save();render()}}catch(e){say('That is not a valid game backup.')}};i.click()},
  async scan(){const v=$('video');try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){return say('Camera unavailable. Allow access and open over https, or pick the player below.')}
   if(!window.jsQR){stop();return say('Scanner did not load. Connect once to the internet, or pick the player below.')}
   v.srcObject=stream;v.style.display='block';await v.play();const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
@@ -293,7 +392,7 @@ function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;const v=$('
 const btn=(label,act,arg='',cls='')=>`<button class="${cls}" data-act="${act}" data-arg="${arg}">${label}</button>`;
 const grad=p=>`background:linear-gradient(135deg,${THEMES[p.theme][1]},${THEMES[p.theme][2]})`;
 
-const card=p=>`<div class="dc" style="${grad(p)}"><div>${THEMES[p.theme][0]} debit${p.frozen?' (FROZEN)':''}<b>${esc(p.name)}</b>${esc(p.card)}<br>Expiry ${esc(p.exp)} &nbsp; CVV ${esc(p.cvv)}<br>${p.id}<br><small>GAME CARD, NO REAL VALUE</small></div><div class="qr" data-q="${p.id}"></div></div>`;
+const card=p=>`<div class="dc ${p.skin||''}" style="${grad(p)}"><div>${THEMES[p.theme][0]} ${SKINS[p.skin]?.[0]||''} debit${p.frozen?' (FROZEN)':''}<b>${esc(p.name)}</b>${esc(p.card)}<br>Expiry ${esc(p.exp)} &nbsp; CVV ${esc(p.cvv)}<br>${p.id}<br><small>GAME CARD, NO REAL VALUE</small></div><div class="qr" data-q="${p.id}"></div></div>`;
 const V={
  Board:()=>board(),Trade:()=>trade(),Social:()=>social(),
  Home:()=>`<h2>Leaderboard</h2>${[...S.players].sort((a,b)=>b.bal-a.bal).map((p,i)=>`<div class="box pay"><span class="dot" style="${grad(p)}"></span><div style="flex:1"><b>${i+1}. ${esc(p.name)}</b><div class="mut">${THEMES[p.theme][0]}<br>A/C ${esc(p.acc)}<br>+${coin(income(p.id))}/min · Food ${p.hunger}%${p.frozen?'<br><b>Frozen</b>':''}</div></div><span class="amt">${coin(p.bal)}</span></div>`).join('')||'<div class="box">No players yet. Add your friends in Cashier.</div>'}
@@ -308,8 +407,8 @@ const V={
   ${btn('Clear / Reset game','reset','','alt')}`,
  Cashier:()=>`<h2>Cash register</h2><div class="box"><select id="who" aria-label="Player">${opts('',false)}</select><input id="ca" type="number" placeholder="Amount"><input id="reason" list="tags" placeholder="Reason"><datalist id="tags">${['Passed Go','Salary','Reward','Rent','Snacks','Tax','Shop'].map(t=>`<option>${t}</option>`).join('')}</datalist><div class="row">${['Rent','Snacks','Passed Go','Tax','Salary'].map(t=>btn(t,'tag',t,'alt')).join('')}</div><div class="row">${btn('+ Add','cash',1)}${btn('- Deduct','cash',-1,'alt')}</div></div>
   <h2>Split a bill</h2><div class="box"><input id="bill" type="number" placeholder="Total bill">${S.players.map(p=>`<label class="pay"><input type="checkbox" class="sp" value="${p.id}" style="width:auto">${esc(p.name)}</label>`).join('')}<label>Pay the bill to<select id="splitTo">${opts()}</select></label>${btn('Split equally','split')}</div>`,
- Settings:()=>`<h2>Customise</h2><div class="box"><label>Title<input id="ct" value="${esc(S.cfg.title)}"></label><label>Currency symbol<input id="cc" value="${S.cfg.cur}"></label><label>Income multiplier<input id="cm" type="number" value="${S.cfg.mult}"></label><label>Hunger drain per minute<input id="cd" type="number" value="${S.cfg.drain}"></label>${btn('Save settings','cfg')}</div><h2>Waiting for approval</h2>${S.apply.map(a=>`<div class="box"><b>${esc(a.name)}</b> <span class="mut">${esc(a.h)}@playupi, ${esc(a.city)}</span><input id="dep${a.k}" type="number" value="1500" aria-label="Opening deposit"><div class="row">${btn('Approve','approve',a.k)}${btn('Reject','reject',a.k,'alt')}</div></div>`).join('')||'<div class="box">No requests.</div>'}
-  <h2>Open new bank account</h2><div class="box"><input type="hidden" id="eid"><input id="pn" placeholder="Full name or nickname (made up is fine)" maxlength="24"><label>Fake date of birth (optional)<input id="dob" type="date"></label><input id="city" placeholder="Game town or address (made up)"><select id="ty" aria-label="Account type">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select><input id="ph" placeholder="Handle, like alex@playupi"><input id="pb" type="number" placeholder="Opening deposit" value="1500"><input id="pp" inputmode="numeric" maxlength="4" placeholder="4-digit GAME PIN"><select id="pt" aria-label="Bank and theme">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t[0]}</option>`).join('')}</select>${btn('Open or update account','savePlayer')}</div>
+ Settings:()=>`<h2>Customise</h2><div class="box"><label>Title<input id="ct" value="${esc(S.cfg.title)}"></label><label>Currency symbol<input id="cc" value="${S.cfg.cur}"></label><label>Income multiplier<input id="cm" type="number" value="${S.cfg.mult}"></label><label>Hunger drain per minute<input id="cd" type="number" value="${S.cfg.drain}"></label><label>Auto tax % (every 10 minutes, 0 = off)<input id="cx" type="number" value="${S.cfg.tax}"></label><label>Tax-free balance<input id="ce" type="number" value="${S.cfg.exempt}"></label><label class="pay"><input id="cs" type="checkbox" style="width:auto" ${S.cfg.casino?'checked':''}>Casino open</label>${btn('Save settings','cfg')}</div><h2>Waiting for approval</h2>${S.apply.map(a=>`<div class="box"><b>${esc(a.name)}</b> <span class="mut">${esc(a.h)}@playupi, ${esc(a.city)}</span><input id="dep${a.k}" type="number" value="1500" aria-label="Opening deposit"><div class="row">${btn('Approve','approve',a.k)}${btn('Reject','reject',a.k,'alt')}</div></div>`).join('')||'<div class="box">No requests.</div>'}
+  <h2>Open new bank account</h2><div class="box"><input type="hidden" id="eid"><input type="hidden" id="obal"><input id="pn" placeholder="Full name or nickname (made up is fine)" maxlength="24"><label>Fake date of birth (optional)<input id="dob" type="date"></label><input id="city" placeholder="Game town or address (made up)"><select id="ty" aria-label="Account type">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select><input id="ph" placeholder="Handle, like alex@playupi"><input id="pb" type="number" placeholder="Opening deposit" value="1500"><input id="pp" inputmode="numeric" maxlength="4" placeholder="4-digit GAME PIN"><select id="pt" aria-label="Bank and theme">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t[0]}</option>`).join('')}</select>${btn('Open or update account','savePlayer')}</div>
   ${S.players.map(p=>`<div class="box row"><b>${esc(p.name)}</b>${btn('Edit','edit',p.id,'alt')}${btn(p.frozen?'Unfreeze':'Freeze','freeze',p.id,'alt')}${btn('Delete','del',p.id,'alt')}</div>`).join('')}
   <h2>Backup</h2><div class="row">${btn('Export JSON','export','','alt')}${btn('Import JSON','import','','alt')}</div>${btn('Close / Reset game','reset','','alt')}`
 };
@@ -319,12 +418,13 @@ const seen=i=>me==='admin'||i===me;
 const login=()=>`<h2>Log in</h2><div class="box"><input id="lu" placeholder="Username" autocapitalize="none"><input id="lp" type="password" placeholder="Password">${btn('Log in','login')}</div>
  ${btn('Forgot password?','open','forgot','alt')}${btn('New here? Register','open','register','alt')}`;
 let sheet=null,peer=null;
-const who=i=>i==='admin'?'Admin':nm(i), av=i=>`<i class="av">${esc(who(i)[0]||'?')}</i>`;
+const who=i=>i==='admin'?'Admin':i==='police'?'Police':nm(i), av=i=>`<i class="av">${esc(who(i)[0]||'?')}</i>`;
 const tile=(icon,label,act,arg)=>btn(`<i>${icon}</i>${label}`,act,arg);
+const visitors=()=>S.npc.filter(o=>o.id===me).map(o=>`<div class="box">🧑 <b>${esc(o.n||'Shopper')}</b> ${o.type==='sell'?'wants to buy 1 crate from you for '+coin(o.a):o.type==='buy'?'offers you 1 crate for '+coin(o.a):'wants a quick deal and will pay you '+coin(o.a)}<div class="row">${btn('Accept','npc','y:'+o.k)}${btn('Decline','npc','n:'+o.k,'alt')}</div></div>`).join('');
 const notes=()=>S.ann.slice(0,3).map(a=>`<div class="box">📢 ${esc(a.text)}${me==='admin'?btn('Remove','delAnn',a.k,'alt'):''}</div>`).join('');
 const home=()=>{const p=P(me);return `<div class="hero">Hello, ${esc(p.name)}<b>${coin(p.bal)}</b>${esc(p.handle)}</div>
- <div class="grid">${tile('📷','Scan & pay','go','Scan/Pay')}${tile('🙋','Request','open','request')}${tile('🎁','Rewards','open','rewards')}${tile('💬','Messages','open','people')}${tile('💳','My card','go','Cards')}${tile('🧾','History','go','Passbook')}${tile('🏙️','Business','go','Board')}${tile('🚪','Log out','logout','')}</div>
- ${notes()}<h2>People</h2><div class="grid">${['admin',...S.players.filter(q=>q.id!==me).map(q=>q.id)].map(i=>btn(av(i)+esc(who(i)),'chat',i)).join('')}</div>
+ <div class="grid">${tile('📷','Scan & pay','go','Scan/Pay')}${tile('🙋','Request','open','request')}${tile('🎁','Rewards','open','rewards')}${tile('💬','Messages','open','people')}${tile('💳','My card','go','Cards')}${tile('🧾','History','go','Passbook')}${tile('🏙️','Business','go','Board')}${tile('🎰','Casino','city','Casino')}${tile('🕵️','Crime','city','Crime')}${tile('🚪','Log out','logout','')}</div>
+ ${visitors()}${notes()}<h2>People</h2><div class="grid">${['admin',...S.players.filter(q=>q.id!==me).map(q=>q.id)].map(i=>btn(av(i)+esc(who(i)),'chat',i)).join('')}</div>
  ${S.req.filter(r=>r.from===me||r.to===me).map(r=>`<div class="box"><b>${esc(nm(r.to))}</b> asks <b>${esc(nm(r.from))}</b> for ${coin(r.a)} <span class="mut">${esc(r.note)}</span><div class="row">${r.from===me?btn('Pay','accept',r.k):''}${btn('Decline','decline',r.k,'alt')}</div></div>`).join('')}`};
 const sheets={
  forgot:()=>me?'':`<h2>Reset password</h2><p class="mut">Your username is usually your handle without @playupi.</p><input id="fu" autocapitalize="none" placeholder="Username"><input id="fp" type="password" inputmode="numeric" maxlength="4" placeholder="GAME PIN"><input id="fw" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit password">${btn('Reset password','forgot')}`,
@@ -340,51 +440,57 @@ function overlay(){$('#ttl').textContent=S.cfg.title;$('#out').style.display=me?
  $('#sheet').style.display=open?'flex':'none';$('#sbox').innerHTML=open?sheets[sheet]()+btn('Close','close','','alt'):'';
  const m=$('.msgs');if(m)m.scrollTop=m.scrollHeight;
  if(!me)return;const key=KEY+'seen'+me,last=+localStorage.getItem(key)||0;
- const n=[...S.ann.map(a=>[a.k,'📢 '+a.text]),...S.msgs.filter(m=>m.to===me).map(m=>[m.k,'💬 '+who(m.from)+': '+m.text])].filter(x=>x[0]>last).sort((a,b)=>b[0]-a[0])[0];
+ const n=[...S.ann.map(a=>[a.k,'📢 '+a.text]),...S.npc.filter(o=>o.id===me&&o.t).map(o=>[o.t,'🧑 '+o.n+' wants to deal with you']),...S.msgs.filter(m=>m.to===me).map(m=>[m.k,'💬 '+who(m.from)+': '+m.text])].filter(x=>x[0]>last).sort((a,b)=>b[0]-a[0])[0];
  if(n){localStorage.setItem(key,n[0]);const t=$('#toast');t.textContent=n[1];t.style.display='block';navigator.vibrate?.(60);setTimeout(()=>t.style.display='none',4000)}}
 let sub='Board';
-const income=id=>S.props.filter(x=>x.owner===id).reduce((t,x)=>t+Math.round(x.rent/10*(x.hotel?2:1)*S.cfg.mult),0);
+const income=id=>S.props.filter(x=>x.owner===id).reduce((t,x)=>t+Math.round(x.rent/10*(x.hotel?2:1)*S.cfg.mult),0)+Math.round((P(id)?.own||[]).reduce((t,i)=>t+(SHOP[i]?.[3]||0)/10,0)*S.cfg.mult);
 const FOOD=[['Masala Chai',20,10],['Samosa',30,18],['Masala Dosa',80,40],['Pizza Slice',120,55],['Royal Thali',220,100]];
 const TILES=['START',1,101,2,'Chance',8,3,11,'Parking',4,102,13,'Tax',9,103,5];
 const ranks=()=>`<h2>Leaderboard</h2>${[...S.players].sort((a,b)=>b.bal-a.bal).map((p,i)=>`<div class="box"><b>${i+1}. ${esc(p.name)} ${badges(p)}</b> <b>${coin(p.bal)}</b><div class="mut">+${coin(income(p.id))}/min · Food ${p.hunger}% · A/C ${esc(p.acc)}${p.frozen?' · Frozen':''}</div></div>`).join('')}`;
 function boardMap(){const cells=TILES.map((t,i)=>{const [r,c]=i<5?[1,i+1]:i<9?[i-3,5]:i<13?[5,13-i]:[17-i,1],x=typeof t==='number'?PR(t):null;
   return `<div style="grid-area:${r}/${c}">${x?KINDS[x.type]+(x.hotel?'🏨':'')+'<br>'+(x.owner==='BANK'?esc(x.name):'<span class="sold">SOLD</span> '+esc(nm(x.owner))):typeof t==='number'?'Empty':t}<br>${S.players.filter(p=>p.pos===i).map(p=>`<span class="pawn" style="${grad(p)}" title="${esc(p.name)}">${esc(p.name[0])}</span>`).join('')}</div>`}).join('');
  const t=turnId(),p=me!=='admin'&&P(me);
- return `${btn(view3d?'Switch to 2D':'Switch to 3D','view3d','','alt')}<div class="board ${view3d?'d3':''}">${cells}<div class="vault">${p&&p.dice?`<span class="die">${'⚀⚁⚂⚃⚄⚅'[p.dice-1]||''}</span><br>`:'🎲<br>'}${t?(t===me?'<b>Your turn</b>'+btn('Roll dice','roll',''):esc(nm(t))+'’s turn'):'No one can roll'}<div class="mut">Bank vault ${coin(vault())}</div></div></div>${btn('Collect income','tick','','alt')}`}
+ return `${btn(view3d?'Switch to 2D':'Switch to 3D','view3d','','alt')}<div class="board ${view3d?'d3':''}">${cells}<div class="vault">${p&&p.dice?`<span class="die">${'⚀⚁⚂⚃⚄⚅'[p.dice-1]||''}</span><br>`:'🎲<br>'}${t?(t===me?'<b>Your turn</b>'+btn('Roll dice','roll',''):esc(nm(t))+'’s turn'):'No one can roll'}<div class="mut">Bank money: unlimited</div></div></div>${btn('Collect income','tick','','alt')}`}
 const auctions=()=>`<h2>Auctions</h2>${S.auc.map(a=>{const x=PR(a.prop);return x?`<div class="box"><b>${esc(x.name)}</b><div>Top bid ${coin(a.bid)} ${a.by?'by '+esc(nm(a.by)):''}</div><div class="mut">${a.end?'Bidding closes at '+new Date(a.end).toLocaleTimeString('en-IN'):''}</div>${me!=='admin'&&x.owner!==me?btn('Bid +50','bid',a.k):''}${me==='admin'||x.owner===me?btn('Award winner','award',a.k,'alt')+btn('Cancel auction','cancelAuc',a.k,'alt'):''}</div>`:''}).join('')||'<div class="box">Start one from Properties.</div>'}`;
 const food=()=>`<h2>Food market</h2>${me!=='admin'&&P(me).bal<20&&P(me).hunger<20?btn('Free Bank meal (+20%)','freemeal'):''}${me!=='admin'?`<div class="box">Hunger meter <progress max="100" value="${P(me).hunger}"></progress> ${P(me).hunger}%</div>`:''}${FOOD.map(([n,c,h],i)=>`<div class="box row"><span>${n} (+${h}%)</span>${me==='admin'?coin(c):btn(coin(c),'food',i)}</div>`).join('')}`;
-const board=()=>`<div class="sub">${['Board','Properties','Factories','Auctions','Food','Shop'].map(n=>btn(n,'sub',n,n===sub?'':'alt')).join('')}</div>`+({Board:boardMap,Properties:()=>market(false),Factories:()=>market(true),Auctions:auctions,Food:food,Shop:shop})[sub]();
-const trade=()=>`<h2>Trading post</h2><p class="mut">Pretend market. Every buy pushes the price up and every sell pushes it down, for all players. You get 5 buys a day, and there is a 3% spread.</p>${SYM.map(y=>{const h=me==='admin'?null:P(me).hold[y];return `<div class="box mk"><div data-mk="${y}">${quote(y)}</div>${h?`<div class="row">${btn('Buy 1','stock','b:'+y)}${btn('Sell 1','stock','s:'+y,'alt')}</div>`:''}</div>`}).join('')}<h2>Latest trades</h2><div class="box">${(S.tape||[]).map(e=>`<div>${esc(e.text)}</div>`).join('')||'No trades yet.'}</div>`;
+const board=()=>`<div class="sub">${['Board','Properties','Factories','Auctions','Food','Shop','Casino','Crime'].map(n=>btn(n,'sub',n,n===sub?'':'alt')).join('')}</div>`+({Board:boardMap,Properties:()=>market(false),Factories:()=>market(true),Auctions:auctions,Food:food,Shop:shop,Casino:casinoView,Crime:crimeView})[sub]();
+const trade=()=>`<h2>Trading post</h2><p class="mut">Pretend market. Every buy pushes the price up and every sell pushes it down, for all players. There is a 3% spread.</p>${SYM.map(y=>{const h=me==='admin'?null:P(me).hold[y];return `<div class="box mk"><div data-mk="${y}">${quote(y)}</div>${h?`<div class="row">${btn('Buy 1','stock','b:'+y)}${btn('Sell 1','stock','s:'+y,'alt')}</div>`:''}</div>`}).join('')}<h2>Latest trades</h2><div class="box">${(S.tape||[]).map(e=>`<div>${esc(e.text)}</div>`).join('')||'No trades yet.'}</div>`;
 const social=()=>`<h2>Trending</h2><div class="sub">${[...S.props].sort((a,b)=>(b.hits||0)-(a.hits||0)).slice(0,5).map(x=>`<div class="box">${KINDS[x.type]} ${esc(x.name)}</div>`).join('')}</div>
- ${S.npc.filter(o=>o.id===me).map(o=>`<div class="box">A shopper offers you ${coin(o.a)}<div class="row">${btn('Accept','npc','y:'+o.k)}${btn('Decline','npc','n:'+o.k,'alt')}</div></div>`).join('')}
+ ${visitors()}
  ${notes()}${btn('Private messages','open','people')}${me==='admin'?btn('Announce','open','announce','alt'):''}<h2>Public feed</h2><input id="ft" maxlength="200" placeholder="Say something to everyone">${btn('Post','post','')}${S.feed.map(f=>`<div class="box"><b>${esc(who(f.by))}</b><br>${esc(f.text)}</div>`).join('')}`;
 function credit(id,a){a=Math.min(a,vault());if(!a)return;const p=P(id);p.bal+=a;let t=S.tx.slice(0,30).find(t=>t.to===id&&t.note==='Passive income');
- if(t){t.a+=a;t.t=Date.now();t.tb=p.bal}else S.tx.unshift({t:Date.now(),from:'BANK',to:id,fn:nm('BANK'),tn:p.name,a,note:'Passive income',tb:p.bal})}
+ if(t){t.a+=a;t.t=Date.now();t.tb=p.bal;S.tx.splice(S.tx.indexOf(t),1);S.tx.unshift(t)}else S.tx.unshift({k:Date.now()+Math.random(),t:Date.now(),from:'BANK',to:id,fn:nm('BANK'),tn:p.name,a,note:'Passive income',tb:p.bal})}
 function tick(force){if(pending||(ref&&(!online||!ver))||(!force&&now()-S.tickAt<60000))return false;S.tickAt=now();
- S.players.forEach(p=>{const a=income(p.id);if(a&&!p.frozen)credit(p.id,a);p.hunger=Math.max(0,p.hunger-S.cfg.drain)});S.tx=S.tx.slice(0,300);
-  const can=S.players.filter(p=>used(p,'s')<5),who2=can[Math.floor(Math.random()*can.length)];if(who2&&Math.random()<.25)use(who2,'s'),S.npc=[{k:Date.now(),id:who2.id,a:10+Math.floor(Math.random()*90)},...S.npc].slice(0,10);
+ S.players.forEach(p=>{const a=income(p.id);if(a&&!p.frozen)credit(p.id,a);p.hunger=Math.max(0,p.hunger-S.cfg.drain)});
+ S.cases.filter(c=>now()>c.end).forEach(c=>arrest(c,'ran out of time'));
+ if(!S.taxAt)S.taxAt=now();else if(now()-S.taxAt>=TAX_EVERY){S.taxAt=now();S.players.forEach(p=>{const t=Math.floor(Math.max(0,p.bal-S.cfg.exempt)*S.cfg.tax/100);if(t&&!p.frozen)post(p.id,'BANK',t,'Auto tax')})}
+ S.tx=S.tx.slice(0,300);
+  S.npc=S.npc.filter(o=>now()-o.t<3e5);
+  S.players.forEach((p,i)=>{if(p.frozen||S.npc.some(o=>o.id===p.id)||Math.random()>.5)return;
+   const type=['gift','buy',p.goods?'sell':'gift'][Math.floor(Math.random()*3)],a=type==='sell'?110+Math.floor(Math.random()*91):type==='buy'?40+Math.floor(Math.random()*51):10+Math.floor(Math.random()*90);
+   S.npc.push({k:Date.now()*100+i,t:now(),id:p.id,a,type,n:['Ravi','Meena','Arjun','Fatima','Joseph','Lakshmi'][Math.floor(Math.random()*6)]})});
  save();return true}
 const mine={
  Board:()=>board(),Trade:()=>trade(),Social:()=>social(),
  Home:()=>home()+ranks(),
  'Scan/Pay':()=>V['Scan/Pay']().replace(/<label>From<select.*?<\/label>/s,`<input type="hidden" id="from" value="${me}">`).replace(/<button[^>]*data-act="nfcWrite".*?<\/button>/,''),
- Cards:()=>`<h2>My card</h2>${card(P(me))}${btn('Welcome kit','kit',me,'alt')}<h2>Change username or password</h2><div class="box"><input id="nu" autocapitalize="none" value="${esc(P(me).user)}" aria-label="Username"><input id="ow" type="password" placeholder="Current password"><input id="nw" type="password" placeholder="New 4-digit password (blank keeps it)">${btn('Save changes','change')}</div>`,
+ Cards:()=>`<h2>My card</h2>${card(P(me))}${btn('Welcome kit','kit',me,'alt')}${styles()}<h2>Change username or password</h2><div class="box"><input id="nu" autocapitalize="none" value="${esc(P(me).user)}" aria-label="Username"><input id="ow" type="password" placeholder="Current password"><input id="nw" type="password" placeholder="New 4-digit password (blank keeps it)">${btn('Save changes','change')}</div>`,
  Passbook:()=>V.Passbook().replace(/<select id="filt".*?<\/select>/s,'').replace(/<button[^>]*data-act="reset".*?<\/button>/,'')
 };
 function render(){stop();if(me!=='admin'&&!P(me))me=null;
  const views=me==='admin'?V:mine;
- $('#app').innerHTML=!me?login()+linkBox():(me==='admin'&&tab==='Home'?`<div class="hero">Admin<b>Banker desk</b></div><div class="grid">${tile('🏙️','Business','go','Board')}${tile('📢','Announce','open','announce')}${tile('🎁','Reward','open','gift')}${tile('💬','Messages','open','people')}${tile('🚪','Log out','logout','')}</div>`+notes():'')+views[tab]();
+ $('#app').innerHTML=!me?login()+linkBox():(me==='admin'&&tab==='Home'?`<div class="hero">Admin<b>Banker desk</b></div><div class="grid">${tile('🏙️','Business','go','Board')}${tile('📢','Announce','open','announce')}${tile('🎁','Reward','open','gift')}${tile('🚓','Police','city','Crime')}${tile('💬','Messages','open','people')}${tile('🚪','Log out','logout','')}</div>`+notes():'')+views[tab]();
  $('#nav').style.display=me?'flex':'none';
  $('#nav').innerHTML=Object.keys(views).sort((a,b)=>(b==='Home')-(a==='Home')).map(k=>`<button data-tab="${k}" class="${k===tab?'on':''}">${k}</button>`).join('');
  overlay();draw();
  const f=$('#filt');if(f)f.onchange=()=>{filter=f.value;render()}}
 let busy=false;
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;document.body.classList.remove('quiet');
  if(b.dataset.tab){tab=b.dataset.tab;render();scrollTo(0,0)}
  else if(b.dataset.act&&!busy){const act=b.dataset.act,arg=b.dataset.arg,r=S.req.find(r=>r.k==arg);
-  const ok=me==='admin'||(!me?['login','register','open','close','forgot','theme'].includes(act):['change','theme','shop','work','view3d','cancelAuc','sellGoods','freemeal','sub','roll','tick','food','stock','post','npc','auction','bid','award','exportG','importG','tradeOk','tradeNo','open','close','go','chat','sendmsg','scratch','buy','rent','build','sell','logout','pay','ask','scan','nfcRead'].includes(act)||(act==='kit'&&arg===me)||(act==='accept'&&r?.from===me)||(act==='decline'&&(r?.from===me||r?.to===me)));
+  const ok=me==='admin'||(!me?['login','register','open','close','forgot','theme'].includes(act):['city','skin','crime','flee','hack','bet','change','theme','shop','work','view3d','cancelAuc','sellGoods','freemeal','sub','roll','tick','food','stock','post','npc','auction','bid','award','exportG','importG','tradeOk','tradeNo','open','close','go','chat','sendmsg','scratch','buy','rent','build','sell','logout','pay','ask','scan','nfcRead'].includes(act)||(act==='kit'&&arg===me)||(act==='accept'&&r?.from===me)||(act==='decline'&&(r?.from===me||r?.to===me)));
   if(!ok)return;
-  if(ref&&!online&&['pay','cash','split','accept','decline','approve','reject','savePlayer','freeze','del','reset','import','register','change','sendmsg','announce','delAnn','gift','scratch','buy','rent','build','sell','addProp','reclaim','delProp','forgot','cfg','shop','work','cancelAuc','sellGoods','freemeal','roll','tick','food','stock','post','npc','auction','bid','award','exportG','importG','tradeOk','tradeNo'].includes(act))return say('No connection. Wait until you are back online.');busy=true;try{await A[b.dataset.act](b.dataset.arg);if(!await synced())await say(CLASH)}finally{busy=false}}});
+  if(ref&&!online&&['pay','cash','split','accept','decline','approve','reject','savePlayer','freeze','del','reset','import','register','change','sendmsg','announce','delAnn','gift','scratch','buy','rent','build','sell','addProp','reclaim','delProp','forgot','cfg','shop','work','cancelAuc','sellGoods','freemeal','roll','tick','food','stock','post','npc','auction','bid','award','exportG','importG','tradeOk','tradeNo','skin','crime','flee','hack','bet'].includes(act))return say('No connection. Wait until you are back online.');busy=true;try{await A[b.dataset.act](b.dataset.arg);if(!await synced())await say(CLASH)}finally{busy=false}}});
 try{document.documentElement.dataset.theme=localStorage.getItem('pbtheme')||''}catch(e){}
 setInterval(()=>{if(tick())refresh()},5000);
 let lastTurn;setInterval(()=>{if(!me||busy)return;if(tab==='Trade')document.querySelectorAll('[data-mk]').forEach(e=>e.innerHTML=quote(e.dataset.mk));
