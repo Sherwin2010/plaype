@@ -558,6 +558,15 @@ const A = {
     post('BANK', me, s.price, 'Sold 1 ' + sym);
     toast(`Sold 1 ${sym} for ${coin(s.price)}`); render();
   },
+  async forgot() {
+    const u = val('fu').toLowerCase(), gp = val('fpin'), np = val('fnp');
+    const p = S.players.find(x => x.user === u);
+    if (!p) return say('Username not found.');
+    if (gp !== p.pin) return say('Wrong 4-digit GAME PIN.');
+    if (!/^\d{4}$/.test(np)) return say('New password must be exactly 4 digits.');
+    p.pass = np; save(); sheet = null; render();
+    await success('Password updated! You can log in now.');
+  },
   async change() {
     const p = P(me), u = val('nu').toLowerCase(), w = val('nw');
     if (val('ow') !== p.pass) return say('Current password is wrong.');
@@ -769,6 +778,7 @@ const mine = {
 
 const sheets = {
   register: () => `<h2>Open an Account</h2><input id="rgn" placeholder="Name or nickname"><input id="rgc" placeholder="Game town"><input id="rgh" placeholder="Handle (e.g. alex@playupi)"><select id="rgt">${Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${t[0]}</option>`).join('')}</select><select id="rgy">${TYPES.map(t => `<option>${t}</option>`).join('')}</select><input id="rgp" inputmode="numeric" maxlength="4" placeholder="4-digit GAME PIN">${btn('Send for approval', 'register')}`,
+  forgot: () => `<h2>Forgot Password</h2><p class="mut">Enter your username and 4-digit GAME PIN to set a new 4-digit password.</p><input id="fu" placeholder="Username" autocapitalize="none"><input id="fpin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit GAME PIN"><input id="fnp" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit Password">${btn('Reset password', 'forgot')}`,
   request: () => `<h2>Request Money</h2><input type="hidden" id="rq" value="${me}"><select id="rp">${S.players.filter(q => q.id !== me).map(q => `<option value="${q.id}">${esc(q.name)}</option>`).join('')}</select><input id="ra" type="number" placeholder="Amount"><input id="rn" placeholder="What for?">${btn('Send request', 'ask')}`,
   rewards: () => `<h2>🎁 Scratch Cards</h2><p class="mut">Pay 100+ to earn one (up to 3/day).</p><div class="grid">${S.rew.filter(r => r.id === me && !r.used).map(r => tileBtn('🎁', 'Scratch', 'scratch', r.k)).join('') || '<span class="mut">None yet</span>'}</div>`,
   gift: () => `<h2>Send Reward</h2><select id="gw">${opts('', false)}</select><input id="ga" type="number" placeholder="Coins">${btn('Send scratch card', 'gift')}`,
@@ -783,7 +793,7 @@ function render() {
   $('#out').style.display = me ? 'inline-block' : 'none';
   const views = me === 'admin' ? V : mine;
   if (!me) {
-    $('#app').innerHTML = `<h2>Log in</h2><div class="box"><input id="lu" placeholder="Username" autocapitalize="none"><input id="lp" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit Password">${btn('Log in', 'login')}</div>${btn('New here? Register', 'open', 'register', 'alt')}<p class="mut" style="text-align:center">${online ? 'Online: synced with Firebase' : 'Local mode (localStorage fallback)'}</p>`;
+    $('#app').innerHTML = `<h2>Log in</h2><div class="box"><input id="lu" placeholder="Username" autocapitalize="none"><input id="lp" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit Password">${btn('Log in', 'login')}${btn('Forgot password?', 'open', 'forgot', 'alt sm')}</div>${btn('New here? Register', 'open', 'register', 'alt')}<p class="mut" style="text-align:center">${online ? 'Online: synced with Firebase' : 'Local mode (localStorage fallback)'}</p>`;
     $('#nav').style.display = 'none';
   } else {
     const adminHero = me === 'admin' && tab === 'Home' ? `<div class="hero">Admin<b>Banker Vault</b>${coin(S.cfg.vault)} reserves</div><div class="grid">${tileBtn('🎲','Board','go','Business')}${tileBtn('📈','Trade','go','Trade')}${tileBtn('🌐','Social','go','Social')}${tileBtn('📷','Pay','go','Scan/Pay')}${tileBtn('💳','Cards','go','Cards')}${tileBtn('🧾','Passbook','go','Passbook')}${tileBtn('🧮','Cashier','go','Cashier')}${tileBtn('⚙️','Settings','go','Settings')}${tileBtn('📢','Announce','open','announce')}${tileBtn('🎁','Reward','open','gift')}${tileBtn('💬','Messages','open','people')}${tileBtn('🚪','Log out','logout','')}</div>` + S.ann.slice(0, 3).map(a => `<div class="box">📢 ${esc(a.text)}${btn('Remove', 'delAnn', a.k, 'alt sm')}</div>`).join('') : '';
@@ -791,7 +801,7 @@ function render() {
     $('#nav').style.display = 'flex';
     $('#nav').innerHTML = Object.keys(views).map(k => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${NAV_LABELS[k] || k}</button>`).join('');
   }
-  const open = sheet && (me || sheet === 'register');
+  const open = sheet && (me || sheet === 'register' || sheet === 'forgot');
   $('#sheet').style.display = open ? 'flex' : 'none';
   $('#sbox').innerHTML = open ? sheets[sheet]() + btn('Close', 'close', '', 'alt') : '';
   const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight;
