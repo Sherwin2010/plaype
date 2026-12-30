@@ -75,10 +75,32 @@ nav{overflow-x:auto}nav button{flex:1 0 68px}.sub{display:flex;gap:6px;overflow-
 .chase{text-align:center;font-size:30px}.chase button{font-size:16px}.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.keys button{font-size:22px;margin:0}
 #hack{position:fixed;inset:0;z-index:7;background:#05080f;color:#3dff8b;display:none;place-items:center;padding:16px;font-family:ui-monospace,monospace;text-align:center;overflow:auto}
 #hack>div{width:100%;max-width:340px}#hack .big{font-size:72px;min-height:100px}#hack button{background:#10261a;color:#3dff8b;border:1px solid #3dff8b;box-shadow:none}
+/* one theme for the whole game */
+:root{--bg:#f3f4fb;--card:#fff;--ink:#1b1c3a;--mut:#6b6f92;--line:#e6e7f4;--acc:#5146e5;--grad:linear-gradient(135deg,#5146e5,#8b3fe0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1024;--card:#1a1b38;--ink:#eeefff;--mut:#a5a8ce;--line:#2d2f58;--acc:#948cff}}
+:root[data-theme=dark]{--bg:#0f1024;--card:#1a1b38;--ink:#eeefff;--mut:#a5a8ce;--line:#2d2f58;--acc:#948cff}
+body{line-height:1.45;padding-bottom:110px}
+header{background:var(--grad);color:#fff;border-radius:0 0 22px 22px;box-shadow:0 6px 18px #5146e533;font-size:14px;letter-spacing:.3px}
+header button{background:#ffffff2b;box-shadow:none;border:1px solid #ffffff55;margin:6px 3px 0!important;width:auto;padding:5px 12px;font-size:12px}
+main{padding:14px}h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:22px 4px 6px}
+.box{border-radius:20px;padding:16px;margin:10px 0;box-shadow:0 6px 20px #2a2a6a12}
+.box>b:first-child{font-size:16px}.box p{margin:6px 0}
+input,select{border-radius:14px;margin:6px 0;background:var(--bg)}
+input:focus,select:focus{outline:2px solid var(--acc)}
+button{background:var(--grad);box-shadow:0 4px 12px #5146e533;min-height:44px}button.alt{background:var(--card);border:1.5px solid var(--line);color:var(--acc)}
+progress{width:100%;height:10px;accent-color:var(--acc)}
+.hero{background:var(--grad);box-shadow:0 10px 24px #5146e540}.hero b{font-size:34px}
+.grid{gap:14px 8px}.grid.box{padding:16px 8px}
+.grid button{background:none;box-shadow:none;color:var(--ink);font-weight:600}
+.grid i,.grid button:nth-child(2n) i{background:color-mix(in srgb,var(--acc) 14%,var(--card));border-radius:18px;color:var(--ink)}
+.grid .av{color:#fff;background:var(--grad)}
+.sub{padding:2px 0 6px;scrollbar-width:none}.sub button{min-height:38px}
+nav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid var(--line);border-radius:22px;padding:4px;box-shadow:0 8px 24px #0002;max-width:520px;margin:auto}
+nav button{background:none;box-shadow:none;border-radius:16px}nav button.on{box-shadow:none;background:color-mix(in srgb,var(--acc) 14%,transparent)}
 </style>
 </head>
 <body>
-<header>SIMULATOR: PLAY MONEY ONLY<div id="ttl" style="font-size:12px"></div><button data-act="theme" style="width:auto;padding:4px 12px;font-size:12px">Light / Dark</button><button id="out" data-act="logout" style="display:none;width:auto;margin:0 0 0 8px;padding:4px 12px;font-size:12px">Log out</button></header>
+<header>SIMULATOR: PLAY MONEY ONLY<div id="ttl" style="font-size:12px"></div><button data-act="theme" style="width:auto;padding:4px 12px;font-size:12px">Light / Dark</button><button id="botb" aria-label="Open the game guide">🤖 Help</button><button id="out" data-act="logout" style="display:none;width:auto;margin:0 0 0 8px;padding:4px 12px;font-size:12px">Log out</button></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <div id="sheet"><div id="sbox"></div></div><div id="toast"></div>
@@ -330,8 +352,9 @@ async function runScene(to,police,caught){const d=document.createElement('div');
 const myCase=()=>S.cases.find(c=>c.id===me&&!c.done);
 const blocked=()=>P(me).frozen?'Your account is frozen.':jailed()?'You are in the lock-up until '+new Date(P(me).jail).toLocaleTimeString('en-IN')+'.':myCase()?'The police are already after you.':'';
 const newCase=o=>{const c={k:Date.now()*100+rand(0,99),id:me,...o};S.cases.push(c);return c};
+function pull(p,n){const m=Math.min(p.saved||0,n-p.bal);if(m>0){p.saved-=m;p.bal+=m}}
 function arrest(c,why){const p=P(c.id);S.cases=S.cases.filter(x=>x.k!==c.k);if(!p)return;
- const f=Math.min(p.bal,c.fine);if(f)post(p.id,'BANK',f,'Police fine');p.jail=now()+(c.type==='hack'?3e5:12e4);S.seized+=c.a||0;
+ const f=Math.min(worth(p),c.fine);pull(p,f);if(f)post(p.id,'BANK',f,'Police fine');p.jail=now()+(c.type==='hack'?3e5:12e4);S.seized+=c.a||0;
  S.feed=[{k:Date.now(),by:'police',text:'🚓 '+p.name+' was caught ('+why+'). Fine '+f+(c.a?', '+c.a+' dirty coins frozen':'')+'.'},...S.feed].slice(0,50);save()}
 const crimeView=()=>{if(me==='admin')return `<h2>Police desk</h2><div class="box">Dirty coins frozen so far: <b>${coin(S.seized)}</b></div>${S.cases.filter(c=>!c.done).map(c=>`<div class="box">${esc(nm(c.id))}: ${c.type==='steal'?'inside a vault':c.type==='hack'?'hacking now':'on the run with '+coin(c.a)}</div>`).join('')||'<div class="box">No open cases.</div>'}`;
  const c=myCase();
@@ -408,11 +431,11 @@ const A={
   let at=p.pos+n;const pass=at>=TILES.length;at%=TILES.length;p.pos=at;p.dice=n;p.rolled=now();p.parkUsed=false;S.turn=S.players[(S.players.indexOf(p)+1)%S.players.length].id;S.turnAt=now();const t=liveTiles()[at];let msg='You rolled '+n+'. ';
   if(pass){const b=200;msg+='Passed START: +'+post('BANK',me,b,'Passed START')+'. '}
   if(t==='Tax'&&p.own.includes(2))msg+='Insurance covered your tax.';
-  else if(t==='Tax'&&p.bal){post(me,'BANK',Math.min(100,p.bal),'Tax');msg+='Tax paid.'}
-  else if(t==='Chance'){if(Math.random()<.5){msg+='Chance: +'+post('BANK',me,50,'Chance')+'.'}else if(p.bal>=50){post(me,'BANK',50,'Chance');msg+='Chance: -50.'}}
+  else if(t==='Tax'&&worth(p)){const due=Math.min(100,worth(p));pull(p,due);post(me,'BANK',due,'Tax');msg+='Tax paid.'}
+  else if(t==='Chance'){if(Math.random()<.5){msg+='Chance: +'+post('BANK',me,50,'Chance')+'.'}else if(worth(p)>=50){pull(p,50);post(me,'BANK',50,'Chance');msg+='Chance: -50.'}}
   else if(PR(t)){const x=PR(t),o=x.owner;msg+='Landed on '+x.name+'. ';
    if(o==='BANK')msg+='It is for sale: buy it before your next roll.';
-   else if(o!==me&&!P(o).frozen){const r=Math.min(rentOf(x),p.bal);if(r){post(me,o,r,'Rent: '+x.name);x.hits=(x.hits||0)+1}msg+='Rent paid to '+nm(o)+': '+r+'.'}}
+   else if(o!==me&&!P(o).frozen){const r=Math.min(rentOf(x),worth(p));pull(p,r);if(r){post(me,o,r,'Rent: '+x.name);x.hits=(x.hits||0)+1}msg+='Rent paid to '+nm(o)+': '+r+'.'}}
   else if(t==='Parking')msg+='You can buy a place that is not on the board.';
   save();if(!await synced())return say(CLASH);render();await say(msg)},
  async shop(i){const [n,,c]=SHOP[i];if(P(me).own.includes(+i))return;await send(me,'BANK',c,'Bought '+n,true,0,()=>{const p=P(me);if(p.own.includes(+i))return 'You already own it.';p.own.push(+i)})},
@@ -431,7 +454,7 @@ const A={
   const need=c-q.bal;if(need>0){q.saved-=need;q.bal+=need}post(me,'BANK',c,'Vault upgrade');q.vault++;const top=q.vault===VTOP&&!q.boss&&!q.revoked;if(top){q.boss=true;S.ann=[{k:Date.now(),text:'⭐ '+q.name+' reached the top vault level and now has Admin permission!'},...S.ann]}save();render();if(top)say('⭐ You now have Admin permission. Open the Banker desk from Home.')},
  idea(){const t=val('idea');if(!t)return say('Write your suggestion first.');if(S.ideas.filter(o=>o.by===me&&!o.st).length>=5)return say('Wait for the admin to answer your earlier suggestions.');S.ideas=[{k:now(),by:me,text:t,st:''},...S.ideas].slice(0,50);$('#idea').value='';save();render();return say('Suggestion sent to the admin.')},
  ideaSet(v){if(me!=='admin')return;const [st,k]=v.split(':'),o=S.ideas.find(o=>o.k==k);if(!o)return;if(st==='Delete')S.ideas=S.ideas.filter(x=>x!==o);else o.st=st;save();render()},
- taskNo(){const p=P(me),t=p.task;if(!t||t.on)return;const f=Math.min(p.bal,noFee(t));if(f)post(me,'BANK',f,'Task refused');p.task=null;p.nextTask=now()+3e5;save();render()},
+ taskNo(){const p=P(me),t=p.task;if(!t||t.on)return;const f=Math.min(worth(p),noFee(t));pull(p,f);if(f)post(me,'BANK',f,'Task refused');p.task=null;p.nextTask=now()+3e5;save();render()},
  boss(id){const p=P(id);if(me!=='admin'||adminAs||!p)return;p.boss=!p.boss;p.revoked=!p.boss;save();render()},
  boardView(i){viewBoard=+i;render()},
  view3d(){view3d=!view3d;try{localStorage.setItem('pb3d',view3d?'1':'0')}catch(e){}render()},
@@ -554,10 +577,10 @@ const who=i=>i==='admin'?'Admin':i==='police'?'Police':nm(i), av=i=>`<i class="a
 const tile=(icon,label,act,arg)=>btn(`<i>${icon}</i>${label}`,act,arg);
 const visitors=()=>S.npc.filter(o=>o.id===me).map(o=>`<div class="box">🧑 <b>${esc(o.n||'Shopper')}</b> ${o.type==='sell'?'wants to buy 1 crate from you for '+coin(o.a):o.type==='buy'?'offers you 1 crate for '+coin(o.a):'wants a quick deal and will pay you '+coin(o.a)}<div class="row">${btn('Accept','npc','y:'+o.k)}${btn('Decline','npc','n:'+o.k,'alt')}</div></div>`).join('');
 const notes=()=>S.ann.slice(0,3).map(a=>`<div class="box">📢 ${esc(a.text)}${me==='admin'?btn('Remove','delAnn',a.k,'alt'):''}</div>`).join('');
-const home=()=>{const p=P(me);return `${vaultHome()}${dealBox()}${ideaBox()}${taskBox()}<div class="hero">Hello, ${esc(p.name)} ${p.boss?'⭐ Admin':''}<b>${coin(p.bal)}</b>${esc(p.handle)}</div>
- <div class="grid">${tile('📷','Scan & pay','go','Scan/Pay')}${tile('🙋','Request','open','request')}${tile('🎁','Rewards','open','rewards')}${tile('💬','Messages','open','people')}${tile('💳','My card','go','Cards')}${tile('🧾','History','go','Passbook')}${tile('🏙️','Business','go','Board')}${tile('🎰','Casino','city','Casino')}${tile('🕵️','Crime','city','Crime')}${p.boss?tile('⭐','Banker desk','desk',''):''}${tile('🚪','Log out','logout','')}</div>
- ${visitors()}${notes()}<h2>People</h2><div class="grid">${['admin',...S.players.filter(q=>q.id!==me).map(q=>q.id)].map(i=>btn(av(i)+esc(who(i)),'chat',i)).join('')}</div>
- ${S.req.filter(r=>r.from===me||r.to===me).map(r=>`<div class="box"><b>${esc(nm(r.to))}</b> asks <b>${esc(nm(r.from))}</b> for ${coin(r.a)} <span class="mut">${esc(r.note)}</span><div class="row">${r.from===me?btn('Pay','accept',r.k):''}${btn('Decline','decline',r.k,'alt')}</div></div>`).join('')}`};
+const home=()=>{const p=P(me);return `<div class="hero">Hello, ${esc(p.name)} ${p.boss?'⭐ Admin':''}<b>${coin(p.bal)}</b>${esc(p.handle)}</div>
+ <div class="grid box">${tile('📷','Scan & pay','go','Scan/Pay')}${tile('🙋','Request','open','request')}${tile('🎁','Rewards','open','rewards')}${tile('💬','Messages','open','people')}${tile('💳','My card','go','Cards')}${tile('🧾','History','go','Passbook')}${tile('🏙️','Business','go','Board')}${tile('🎰','Casino','city','Casino')}${tile('🕵️','Crime','city','Crime')}${p.boss?tile('⭐','Banker desk','desk',''):''}</div>
+ ${taskBox()}${visitors()}${notes()}<h2>Vault</h2>${vaultHome()}<h2>People</h2><div class="grid">${['admin',...S.players.filter(q=>q.id!==me).map(q=>q.id)].map(i=>btn(av(i)+esc(who(i)),'chat',i)).join('')}</div>
+ ${S.req.filter(r=>r.from===me||r.to===me).map(r=>`<div class="box"><b>${esc(nm(r.to))}</b> asks <b>${esc(nm(r.from))}</b> for ${coin(r.a)} <span class="mut">${esc(r.note)}</span><div class="row">${r.from===me?btn('Pay','accept',r.k):''}${btn('Decline','decline',r.k,'alt')}</div></div>`).join('')}${dealBox()}<h2>Feedback</h2>${ideaBox()}`};
 const sheets={
  forgot:()=>me?'':`<h2>Reset password</h2><p class="mut">Your username is usually your handle without @playupi.</p><input id="fu" autocapitalize="none" placeholder="Username"><input id="fp" type="password" inputmode="numeric" maxlength="4" placeholder="GAME PIN"><input id="fw" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit password">${btn('Reset password','forgot')}`,
  register:()=>me?'':`<h2>Open an account</h2><input id="rgn" placeholder="Name or nickname" maxlength="24"><input id="rgc" placeholder="Game town (made up)"><input id="rgh" placeholder="Handle, like alex@playupi"><select id="rgt" aria-label="Bank and theme">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t[0]}</option>`).join('')}</select><select id="rgy" aria-label="Account type">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select><input id="rgp" inputmode="numeric" maxlength="4" placeholder="Choose a 4-digit GAME PIN"><input id="rgw" type="password" inputmode="numeric" maxlength="4" placeholder="Choose a 4-digit password">${btn('Send for approval','register')}`,
@@ -625,7 +648,7 @@ function tick(force){if(pending||(ref&&(!online||!ver))||(!force&&now()-S.tickAt
 // Each player's own phone settles their rent, loan and promotion, so nobody else is touched
 function bankrupt(p){p.saved=0;S.props.forEach(x=>{if(x.owner===p.id){x.owner='BANK';x.hotel=false;x.goods=0}});
  S.cases=S.cases.filter(c=>c.id!==p.id);S.auc=S.auc.filter(a=>a.by!==p.id&&a.seller!==p.id);S.trade=S.trade.filter(t=>t.from!==p.id);S.req=S.req.filter(r=>r.from!==p.id&&r.to!==p.id);S.npc=S.npc.filter(o=>o.id!==p.id);
- Object.assign(p,{bal:p.start,loan:0,loanDue:0,boss:false,own:[],goods:0,pos:0,dice:0,spent:0,skin:'',jail:0,hold:{}});fill()}
+ Object.assign(p,{vault:0,bal:p.start,loan:0,loanDue:0,boss:false,own:[],goods:0,pos:0,dice:0,spent:0,skin:'',jail:0,hold:{}});fill()}
 function earn(){if(!me||me==='admin'||pending||(window.firebase&&!ref)||(ref&&(!online||!ver)))return false;
  const p=P(me);if(!p)return false;let changed=false;
  if(!p.seen){p.seen=now();changed=true}
@@ -634,7 +657,7 @@ function earn(){if(!me||me==='admin'||pending||(window.firebase&&!ref)||(ref&&(!
   if(a&&mins>=2)say('Welcome back! You were away '+mins+' minutes. You earned '+coin(a)+' ('+coin(income(p.id))+' per minute).')}
  if(p.loan&&!p.loanDue){p.loanDue=now()+LOAN_TIME;changed=true}
  if(p.loan&&!p.frozen&&now()>p.loanDue){changed=true;const owed=p.loan;
-  if(p.bal>=owed){post(p.id,'BANK',owed,'Loan auto repayment');p.loan=0;p.loanDue=0;say('Your loan was due. '+coin(owed)+' was collected.')}
+  if(worth(p)>=owed){pull(p,owed);post(p.id,'BANK',owed,'Loan auto repayment');p.loan=0;p.loanDue=0;say('Your loan was due. '+coin(owed)+' was collected.')}
   else{bankrupt(p);S.ann=[{k:Date.now(),text:p.name+' could not repay a loan and is starting again.'},...S.ann];say('You could not repay '+coin(owed)+'. You are out and start again from the beginning.')}}
  if(!p.boss&&!p.revoked&&p.vault>=VTOP){p.boss=true;changed=true;S.ann=[{k:Date.now(),text:'⭐ '+p.name+' reached the top vault level'+' and now has Admin permission!'},...S.ann];say('⭐ Congratulations! You are promoted to Admin level. Open the Banker desk from Home.')}
  if(changed)save();return changed}
@@ -740,7 +763,7 @@ const noFee=t=>t.secret?1000:500, DEAL_FEE=200;
 // Vault levels: each upgrade costs more, and the top one gives Admin permission
 const VCOST=[10000,40000,150000,300000,500000], VCAP=[5000,25000,100000,300000,600000,1000000], VTOP=VCOST.length;
 const worth=p=>p.bal+(p.saved||0);
-function vaultHome(){const p=P(me),l=p.vault;return `<div class="box"><b>🔐 My vault · Level ${l} of ${VTOP}</b><progress max="${VTOP}" value="${l}" style="width:100%"></progress><p>Stored <b>${coin(p.saved)}</b> of ${coin(VCAP[l])}</p><input id="va" type="number" placeholder="Amount"><div class="row">${btn('Store','vin','')}${btn('Take out','vout','','alt')}</div>${l<VTOP?btn('Upgrade for '+coin(VCOST[l]),'vup',''):''}<p class="mut">${l<VTOP?'Reach level '+VTOP+' to get Admin permission.':'Top level reached.'} Stored money is safe from fines, but thieves can still steal some of it.</p></div>`}
+function vaultHome(){const p=P(me),l=p.vault;return `<div class="box"><b>🔐 My vault · Level ${l} of ${VTOP}</b><progress max="${VTOP}" value="${l}" style="width:100%"></progress><p>Stored <b>${coin(p.saved)}</b> of ${coin(VCAP[l])}</p><input id="va" type="number" placeholder="Amount"><div class="row">${btn('Store','vin','')}${btn('Take out','vout','','alt')}</div>${l<VTOP?btn('Upgrade for '+coin(VCOST[l]),'vup',''):''}<p class="mut">${l<VTOP?'Reach level '+VTOP+' to get Admin permission.':'Top level reached.'} Rent, fines and loans use your cash first, then your vault. A stronger vault loses less to thieves.</p></div>`}
 // Suggestion box: players propose changes, the admin answers
 const ideaRow=o=>`<p><b>${esc(nm(o.by))}</b> ${esc(o.text)}<br><span class="mut">${o.st||'Waiting for the admin'}</span></p>`;
 const ideaBox=()=>`<div class="box"><b>💡 Suggest a change</b><input id="idea" maxlength="300" placeholder="What should change in the game?">${btn('Send suggestion','idea','')}${S.ideas.filter(o=>o.by===me).slice(0,5).map(ideaRow).join('')}</div>`;
@@ -761,9 +784,9 @@ function extras(){if(!pending&&S.posts.some(o=>o.img&&Date.now()-o.k>=864e5)){S.
  if(!t){if(n>(p.nextTask||0)){const secret=Math.random()<.3,kind=Object.keys(TASKS).filter(k=>k!=='vault'||targets().length)[rand(0,targets().length?3:2)],win=secret?rand(8,15)*1000:rand(4,10)*500;
    p.task={kind,secret,n:['Ravi','Meena','Arjun','Fatima'][rand(0,3)],win,lose:Math.round(win*.6),end:n+12e4,on:false,from:0,base:0};save();render();ping('Someone has a task for you')}}
  else if(t.on&&done(p,t)){post('BANK',me,t.win,'Task reward');p.task=null;p.nextTask=n+3e5;save();render();say(t.n+': Well done! You won '+coin(t.win)+'.')}
- else if(n>t.end){const f=!(t.kind==='vault'&&!targets().length)&&t.on?Math.min(p.bal,t.lose):0;if(f)post(me,'BANK',f,'Task failed');p.task=null;p.nextTask=n+3e5;save();render();if(t.on)say(t.n+': You failed. You lost '+coin(f)+'.')}
+ else if(n>t.end){const f=!(t.kind==='vault'&&!targets().length)&&t.on?Math.min(worth(p),t.lose):0;pull(p,f);if(f)post(me,'BANK',f,'Task failed');p.task=null;p.nextTask=n+3e5;save();render();if(t.on)say(t.n+': You failed. You lost '+coin(f)+'.')}
  for(const c of S.calls){if(c.to===me&&!c.ans&&n-c.k<6e5&&!heard.has(c.k)){heard.add(c.k);const m=nm(c.from)+' has come for a deal with you.';ping(m);
-    modal(`<h2>🤝 ${esc(m)}</h2>`,['Accept','Reject']).then(async ok=>{await synced();const x=S.calls.find(x=>x.k===c.k);if(x){x.ans=ok?'accepted':'declined';const q=P(me),f=!ok&&Date.now()-(q.fined||0)>6e5?Math.min(q.bal,DEAL_FEE):0;if(f){q.fined=Date.now();post(me,'BANK',f,'Deal rejected')}save();render()}})}
+    modal(`<h2>🤝 ${esc(m)}</h2>`,['Accept','Reject']).then(async ok=>{await synced();const x=S.calls.find(x=>x.k===c.k);if(x){x.ans=ok?'accepted':'declined';const q=P(me),f=!ok&&Date.now()-(q.fined||0)>6e5?Math.min(worth(q),DEAL_FEE):0;if(f){pull(q,f);q.fined=Date.now();post(me,'BANK',f,'Deal rejected')}save();render()}})}
   if(c.from===me&&c.ans){const m=nm(c.to)+' '+c.ans+' your deal.';S.calls=S.calls.filter(x=>x.k!==c.k);save();ping(m);say(m);break}}}
 setInterval(extras,1000);
 fill(); save(); render(); connectFirebase();
@@ -781,12 +804,11 @@ const GUIDE=[
 ['Deals','deal|notify|call',()=>'On Home, pick a player and tap Notify to call them for a deal. Rejecting a call costs '+DEAL_FEE+', at most once every 10 minutes.'],
 ['Social','social|post|photo|camera|comment|like|message',()=>'Social lets you post, like and comment. Photos disappear after 24 hours and every player can see them.'],
 ['More','trade|stock|factor|shop|casino|auction|suggest',()=>'Trade buys and sells pretend stocks with a 3% spread. Board also has Factories, Auctions, Shop and Casino. Send ideas with Suggest a change on Home.']];
-const botCss=document.createElement('style');botCss.textContent=`#botb{position:fixed;right:12px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:3;width:56px;height:56px;border-radius:50%;margin:0;padding:0;font-size:28px;animation:bob 1s 6 alternate}@keyframes bob{to{translate:0 -8px}}
-#bot{position:fixed;right:12px;left:12px;max-width:380px;margin-left:auto;bottom:calc(138px + env(safe-area-inset-bottom,0px));z-index:3;height:min(420px,60vh);display:none;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 8px 30px #0006}
+const botCss=document.createElement('style');botCss.textContent=`#bot{position:fixed;right:12px;left:12px;max-width:380px;margin-left:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:3;height:min(420px,60vh);display:none;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 8px 30px #0006}
 #bot .log{flex:1;overflow-y:auto}#bot .log p{margin:6px 0;padding:8px 10px;border-radius:12px;border:1px solid var(--line)}#bot .log p.q{margin-left:40px;font-weight:700}
 #bot .chips{display:flex;gap:6px;overflow-x:auto}#bot .chips button{flex:none;width:auto;margin:0;padding:6px 12px}#bot input{margin:0}
 @media (prefers-reduced-motion:reduce){#botb{animation:none}}`;document.head.append(botCss);
-document.body.insertAdjacentHTML('beforeend','<div id="bot" role="dialog" aria-label="Game guide"><div class="chips"></div><div class="log" aria-live="polite"></div><input id="botq" maxlength="100" placeholder="Ask about the game, then press Enter"></div><button id="botb" aria-label="Open the game guide">🤖</button>');
+document.body.insertAdjacentHTML('beforeend','<div id="bot" role="dialog" aria-label="Game guide"><div class="chips"></div><div class="log" aria-live="polite"></div><input id="botq" maxlength="100" placeholder="Ask about the game, then press Enter"></div>');
 function botSay(text,q){const l=$('#bot .log'),p=document.createElement('p');p.textContent=text;if(q)p.className='q';l.append(p);l.scrollTop=q?l.scrollHeight:p.offsetTop-l.offsetTop}
 // Paste your Worker address here. Left empty, the bot uses only the built-in answers.
 const BOT_URL='https://gamebot.stechtamil14.workers.dev';
